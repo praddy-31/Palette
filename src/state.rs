@@ -16,6 +16,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use anyhow::{Context, Result, bail};
 
+use crate::atomic;
 use crate::paths::Paths;
 use crate::render::OutputFile;
 
@@ -114,12 +115,10 @@ fn write_files(dir: &Path, theme: &str, files: &[OutputFile]) -> Result<()> {
 /// such as an app switched off in `shell.sh`, and so don't belong in `undo`.
 pub fn replace_file(paths: &Paths, file: &OutputFile) -> Result<()> {
     let dir = fs::canonicalize(paths.current()).context("no theme is active yet")?;
-    let tmp = dir.join(format!(".{}.tmp", file.name));
-    fs::write(&tmp, &file.contents).with_context(|| format!("writing {}", tmp.display()))?;
-    fs::rename(&tmp, dir.join(file.name)).with_context(|| format!("updating {}", file.name))
+    atomic::write(&dir.join(file.name), &file.contents)
 }
 
-/// A cheap fingerprint of what Settings shows (14b): the active generation and when each of
+/// A cheap fingerprint of what Settings shows: the active generation and when each of
 /// Palette's files last changed. Settings compares it on focus and redraws only when it
 /// differs, instead of redrawing at every AeroSpace hop. A setting re-rendered in place
 /// renames a file inside the generation, which changes the generation folder's time too.

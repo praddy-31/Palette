@@ -190,6 +190,52 @@ fn runs_as_me(name: &str) -> bool {
     run("pgrep", &["-u", &user.to_string_lossy(), "-x", name]).is_ok()
 }
 
+/// Which system and desktop Palette runs on (the app's "Linux mode · niri +
+/// Noctalia" line; the CLI shows it as `palette doctor`'s first row).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SystemInfo {
+    /// `macos` or `linux`.
+    pub platform: &'static str,
+    /// `macos`, `gnome`, `kde`, `niri-noctalia`, `niri` or `other`.
+    pub desktop: &'static str,
+    /// For people: "macOS", "GNOME", "niri + Noctalia".
+    pub label: String,
+}
+
+pub fn system_info() -> SystemInfo {
+    let session = Session::detect();
+    SystemInfo {
+        platform: Platform::current().as_str(),
+        desktop: session.id(),
+        label: session.label(),
+    }
+}
+
+/// How to open the quick switcher with a key on Linux, where Wayland doesn't
+/// let an app grab keys: the desktop runs `<app> --quick` (the running app
+/// gets the flag through its single-instance check). `None` on macOS, where
+/// the app registers its own shortcut. `app` is the app's program path.
+pub fn quick_switch_hint(desktop: &str, app: &str) -> Option<String> {
+    let command = format!("{app} --quick");
+    match desktop {
+        "macos" => None,
+        "niri" | "niri-noctalia" => Some(format!(
+            "Add to the binds {{ }} section of ~/.config/niri/config.kdl:\n\
+             Mod+Shift+T {{ spawn \"{app}\" \"--quick\"; }}"
+        )),
+        "gnome" => Some(format!(
+            "Settings → Keyboard → View and Customise Shortcuts → Custom Shortcuts → +, \
+             with the command:\n{command}"
+        )),
+        "kde" => Some(format!(
+            "System Settings → Keyboard → Shortcuts → Add New → Command or Script:\n{command}"
+        )),
+        _ => Some(format!(
+            "Bind a key in your desktop's settings to run:\n{command}"
+        )),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -222,5 +268,19 @@ mod tests {
             Session::from_parts(None, false, false).label(),
             "no desktop found"
         );
+    }
+
+    #[test]
+    fn quick_switch_hints_name_the_desktop_and_the_command() {
+        assert_eq!(quick_switch_hint("macos", "/x/palette-app"), None);
+        let niri = quick_switch_hint("niri-noctalia", "/x/palette-app").unwrap();
+        assert!(
+            niri.contains("spawn \"/x/palette-app\" \"--quick\""),
+            "{niri}"
+        );
+        for desktop in ["gnome", "kde", "other"] {
+            let hint = quick_switch_hint(desktop, "/x/palette-app").unwrap();
+            assert!(hint.contains("/x/palette-app --quick"), "{desktop}: {hint}");
+        }
     }
 }

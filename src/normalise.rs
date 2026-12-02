@@ -1,4 +1,4 @@
-//! Readability fixes (Phase 11a): applied every time a theme is loaded for use, after your
+//! Readability fixes: applied every time a theme is loaded for use, after your
 //! colour edits, so theme files stay as their authors made them. Only what's broken moves,
 //! and only in lightness (OKLCH): hue and saturation stay, so a grey theme stays grey.
 //!
@@ -46,8 +46,6 @@ impl Level {
         }
     }
 
-    /// Body text on a panel: 3:1 in Minimal, 4.5:1 otherwise (Off: the standard, for
-    /// `palette check`).
     /// The text minimums (body, secondary, comments, coloured), for checks made outside the
     /// fixes (glass, `glass::lift`); `None` for Off.
     pub fn minimums(self) -> Option<(f32, f32, f32, f32)> {
@@ -57,6 +55,8 @@ impl Level {
         })
     }
 
+    /// Body text on a panel: 3:1 in Minimal, 4.5:1 otherwise (Off: the standard, for
+    /// `palette check`).
     pub fn panel_text(self) -> f32 {
         match self {
             Self::Minimal => self.mins().panel_text,
@@ -128,7 +128,7 @@ impl Change {
 pub const SLACK: f32 = 0.97;
 
 /// The largest drop in lightness (OKLCH L) from a light theme's background to its shade, and
-/// from one shade to the next (colour lab, 11d). 4 of 168 themes go past it: 3 guessed by the
+/// from one shade to the next. 4 of 168 themes go past it: 3 guessed by the
 /// importer (solarized-light, ristretto-light, mapquest) and venice-from-above.
 pub const SHADE_STEP: f32 = 0.10;
 
@@ -151,7 +151,7 @@ const COLOURED: [&str; 13] = [
 /// Fix `c` in place for `level`, leaving the keys in `keep` (your edits) alone. Returns what
 /// changed, one line per key. Running it again on its own result changes nothing.
 ///
-/// Since 11e: the roles are put in order first ([`ranking::rank`]), then the fixes run,
+/// The roles are put in order first ([`ranking::rank`]), then the fixes run,
 /// preferring the theme's own colours over invented ones ([`ranking::reuse`]).
 pub fn apply(c: &mut Colors, level: Level, keep: &BTreeSet<String>) -> Vec<Change> {
     apply_with(c, level, keep, Roles::Named)
@@ -185,7 +185,7 @@ pub fn apply_with(
 }
 
 /// Everything Palette does to a theme's colours when it's used (`theme::load_fixed`): the
-/// fixes with ranking and reuse, then monochrome (11f), then the fixes once more in case a
+/// fixes with ranking and reuse, then monochrome, then the fixes once more in case a
 /// tint moved a colour's contrast (the greys already keep 3:1). One line per key.
 pub fn apply_all(
     c: &mut Colors,
@@ -221,7 +221,7 @@ pub fn merge(earlier: Vec<Change>, later: Vec<Change>) -> Vec<Change> {
     out
 }
 
-/// The readability fixes alone (11a), colour by colour, without ranking or reuse.
+/// The readability fixes alone, colour by colour, without ranking or reuse.
 pub fn fix(c: &mut Colors, level: Level, keep: &BTreeSet<String>) -> Vec<Change> {
     if level == Level::Off {
         return Vec::new();
@@ -244,7 +244,7 @@ pub fn fix(c: &mut Colors, level: Level, keep: &BTreeSet<String>) -> Vec<Change>
     // On a black background nothing is deeper; slightly lighter shades are the author's
     // choice there (vantablack), so they stay.
     let black = Lch::from_hex(&bg).l < 0.03;
-    // On a light theme a shade is a *small step* below what it sits on (colour lab, 11d):
+    // On a light theme a shade is a *small step* below what it sits on:
     // the importer can guess a navy or mid grey there (solarized-light), which reads as a
     // dark bar, not a shade. Dark themes have no such limit: black is a fine darkest
     // surface (aetheria).
@@ -528,7 +528,7 @@ pub fn level_for(paths: &crate::paths::Paths, name: &str) -> Level {
 /// minimum, with the usual slack).
 const EDITOR_SEL_VISIBLE: f32 = 1.3 * SLACK;
 
-/// The selection for editors (ROADMAP 11h, colour lab idea 14): an editor draws syntax
+/// The selection for editors: an editor draws syntax
 /// colours on the selection, so a selection close to them hides them (purple-moon's `fn`,
 /// #9b49c8 on #9060c3, is 1.1:1). The theme's selection is kept when the worst syntax colour
 /// reads on it well enough: in Minimal, a colour under 2:1 (hidden) is what moves it; in
@@ -538,7 +538,7 @@ const EDITOR_SEL_VISIBLE: f32 = 1.3 * SLACK;
 /// failing that, to the most readable visible step. Towards the background means darker on
 /// dark themes and lighter on light ones, so light themes need no rule of their own.
 pub fn editor_selection(c: &Colors, level: Level) -> String {
-    // Set by the theme or by you (23b): used as it is, never moved.
+    // Set by the theme or by you: used as it is, never moved.
     if let Some(own) = c.get_opt("editor_selection") {
         return own.to_string();
     }
@@ -559,7 +559,7 @@ pub const LIST: [&str; 9] = [
     "cyan",
 ];
 
-/// The selected line for list apps (F3, idea 19): like [`editor_selection`], for the
+/// The selected line for list apps: like [`editor_selection`], for the
 /// coloured text lazygit and fzf draw on it ([`LIST`]); purple-moon's red was 1.9:1 there.
 pub fn list_selection(c: &Colors, level: Level) -> String {
     selection_for(c, level, &LIST)
@@ -821,14 +821,14 @@ bright_magenta = "#8a8a8a"
         assert!(colour::contrast(s.get("muted"), "#121212") >= 3.0);
     }
 
-    /// Phase 11b: every catalogue theme, at both levels, ends up with what the levels
+    /// Every catalogue theme, at both levels, ends up with what the levels
     /// promise, and a second run changes nothing. Lists every failure at once.
     #[test]
     fn every_catalogue_theme_meets_its_minimums() {
         use crate::monochrome::Mono;
         let mut failures = Vec::new();
         for e in crate::catalog::entries() {
-            // Monochrome (11f): the default (greys) and both switches on.
+            // Monochrome: the default (greys) and both switches on.
             let both = crate::monochrome::Mono {
                 greys: true,
                 tint: true,
@@ -898,7 +898,7 @@ bright_magenta = "#8a8a8a"
                 if !again.is_empty() {
                     fail(format!("not stable: {}", again[0].summary()));
                 }
-                // 11e: every theme in order, named ones too.
+                // Every theme in order, named ones too.
                 let problems = ranking::order_problems(&c);
                 if !problems.is_empty() {
                     fail(format!("order: {problems:?}"));

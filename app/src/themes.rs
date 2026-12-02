@@ -16,17 +16,17 @@ pub(crate) struct ThemeInfo {
     pub(crate) invalid: Option<String>,
     /// One of the user's favourites (★ in the picker).
     pub(crate) favourite: bool,
-    /// Glass (11g): the wallpaper this theme shows (`None` when no app is see-through), and
-    /// the lift set by hand (F2: `None` = Auto, 0 = off, 1-100 = stronger).
+    /// Glass: the wallpaper this theme shows (`None` when no app is see-through), and
+    /// the lift set by hand (`None` = Auto, 0 = off, 1-100 = stronger).
     pub(crate) glass_wallpaper: Option<String>,
     pub(crate) glass_lift: Option<u8>,
     /// Low-contrast pairs (`palette check`), one line each with the fix.
     pub(crate) contrast: Vec<String>,
-    /// Words for search by look (12c, `palette::search::tags`).
+    /// Words for search by look (`palette::search::tags`).
     pub(crate) tags: Vec<&'static str>,
-    /// installed / yours / edited (17d, `palette::theme::badges`).
+    /// installed / yours / edited (`palette::theme::badges`).
     pub(crate) badges: Vec<&'static str>,
-    /// The name shown (17b, `palette rename`); `None`: the folder name.
+    /// The name shown (`palette rename`); `None`: the folder name.
     pub(crate) title: Option<String>,
 }
 
@@ -121,7 +121,7 @@ fn lift_of(value: Option<u8>) -> palette::glass::Lift {
     value.map_or(palette::glass::Lift::Auto, palette::glass::Lift::By)
 }
 
-/// Settings → My themes, the glass slider (F2): `None` = Auto, 0 = off, 1-100 = stronger.
+/// Settings → My themes, the glass slider: `None` = Auto, 0 = off, 1-100 = stronger.
 /// Returns the label it now has ("Auto", "off", "60 %").
 #[tauri::command]
 pub(crate) async fn set_glass_lift(
@@ -249,7 +249,7 @@ pub(crate) async fn run_switch(app: AppHandle, how: Switch) -> Result<Applied, A
 #[derive(Serialize, Clone)]
 pub(crate) struct Switched {
     pub(crate) theme: String,
-    /// The name shown (17b).
+    /// The name shown.
     pub(crate) title: String,
     pub(crate) problems: Vec<String>,
     /// This was an undo: say "Back to X", no Undo button.
@@ -363,7 +363,7 @@ pub(crate) fn last_switch(state: tauri::State<LastSwitch>) -> Option<Switched> {
 }
 
 /// A fingerprint of Palette's files (`palette::state::stamp`): Settings redraws on focus only
-/// when it changed since the last look (14b).
+/// when it changed since the last look.
 #[tauri::command]
 pub(crate) fn stamp() -> Result<String, AppError> {
     Ok(palette::state::stamp(&paths()?))
@@ -455,10 +455,7 @@ pub(crate) fn set_hotkey(app: AppHandle, combo: String) -> Result<String, AppErr
     let paths = paths()?;
     let combo = palette::settings::normalise_hotkey(&combo).map_err(err)?;
     register_hotkey(&app, &combo)?;
-    let mut settings = palette::settings::load(&paths).map_err(err)?;
-    settings.hotkey = combo.clone();
-    palette::settings::save(&paths, &settings).map_err(err)?;
-    Ok(combo)
+    palette::set_hotkey(&paths, &combo).map_err(err)
 }
 
 #[tauri::command]
@@ -467,7 +464,7 @@ pub(crate) fn hide(window: WebviewWindow) {
     crate::windows::put_away(&window);
 }
 
-/// The name a theme is shown by (17b).
+/// The name a theme is shown by.
 #[cfg(target_os = "linux")]
 fn shown_name(theme: &str) -> String {
     paths().map_or_else(|_| theme.to_string(), |p| palette::title(&p, theme))

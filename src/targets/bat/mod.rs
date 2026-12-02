@@ -8,6 +8,7 @@ use crate::wiring::Wiring;
 
 pub const TARGET: Target = Target {
     name: "bat",
+    group: super::Group::Cli,
     wiring: Wiring::Shell,
     installed: |_| super::has_program("bat"),
     reload: |_| Outcome::Unchanged("follows the terminal colours".into()),

@@ -1,4 +1,4 @@
-//! Wallpaper tools (Phase 5d): recolour a picture to a theme, make a theme
+//! Wallpaper tools: recolour a picture to a theme, make a theme
 //! from a picture, and generate simple wallpapers from a theme's colours.
 //! Everything works in OKLab (`colour.rs`), so "close" means "looks close".
 //! Images go in and out through `pixels.rs` (macOS's `sips`, no image crate).
@@ -13,8 +13,6 @@ use crate::paths::Paths;
 use crate::pixels::{self, Image};
 use crate::system;
 use crate::theme::{self, Theme};
-
-// ---------------------------------------------------------------- recolour
 
 /// Which program does the recolouring.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -132,7 +130,7 @@ impl Strength {
 
     fn tuning(self) -> Tuning {
         match self {
-            // Phase 5d's original recolour.
+            // The original recolour.
             Strength::Subtle => Tuning {
                 spread: 0.07,
                 keep_light: 0.5,
@@ -300,7 +298,7 @@ fn gowall(theme: &Theme, source: &Path, dest: &Path) -> Result<()> {
             format!("\"#{r:02x}{g:02x}{b:02x}\"")
         })
         .collect();
-    let json = std::env::temp_dir().join(format!("palette-{}.json", std::process::id()));
+    let json = std::env::temp_dir().join(format!("{}.json", crate::atomic::unique_name()));
     fs::write(
         &json,
         format!(
@@ -334,8 +332,6 @@ fn gowall(theme: &Theme, source: &Path, dest: &Path) -> Result<()> {
     }
     Ok(())
 }
-
-// ---------------------------------------------------------------- new theme
 
 /// A theme worked out from a picture, before it is saved.
 #[derive(Debug, Clone)]
@@ -678,8 +674,6 @@ pub fn new_from_wallpaper(
     Ok(drafted)
 }
 
-// ---------------------------------------------------------------- generate
-
 /// Generated wallpaper styles, calmest first.
 pub const STYLES: [&str; 6] = ["gradient", "mesh", "waves", "topo", "geometric", "grain"];
 
@@ -827,12 +821,12 @@ fn par_map<T: Send + Copy + Default>(
     out
 }
 
-/// The calm base most styles sit on: a multi-stop gradient across the whole
-/// picture (raised, tinted towards the accent, through the background, to a
-/// deep shade) with two soft glows of the family's colours.
 /// A soft glow: centre, radius, colour, strength.
 type Glow = ((f32, f32), f32, [f32; 3], f32);
 
+/// The calm base most styles sit on: a multi-stop gradient across the whole
+/// picture (raised, tinted towards the accent, through the background, to a
+/// deep shade) with two soft glows of the family's colours.
 struct Backdrop {
     stops: [[f32; 3]; 5],
     dir: (f32, f32),

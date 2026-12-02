@@ -9,7 +9,7 @@ use std::fs;
 use std::io::ErrorKind;
 use std::path::Path;
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Result, anyhow, bail};
 
 use crate::check::{self, Report};
 use crate::paths::Paths;
@@ -57,26 +57,53 @@ pub struct Sheet {
     pub report: Report,
 }
 
-/// Your edits in `dir`, as written. Unknown keys and bad values are skipped
-/// when they are applied (`Colors::set`), never trusted.
+/// Your edits in `dir`, as written; a file that can't be read counts as none. Unknown keys
+/// and bad values are skipped, here and when they are applied (`Colors::set`), never trusted.
 pub fn read(dir: &Path) -> BTreeMap<String, String> {
-    let file = dir.join(FILE);
-    let Ok(meta) = fs::symlink_metadata(&file) else {
-        return BTreeMap::new();
-    };
-    if !meta.is_file() || meta.len() > MAX_SIZE {
-        return BTreeMap::new();
-    }
-    let Ok(table) = fs::read_to_string(&file)
-        .unwrap_or_default()
-        .parse::<toml::Table>()
-    else {
-        return BTreeMap::new();
-    };
+    let table = read_table(dir).unwrap_or_default();
     table
         .into_iter()
         .filter_map(|(k, v)| Some((k, v.as_str()?.to_string())))
         .collect()
+}
+
+/// `read`, but a mistake in the file is an error saying where, so nothing writes over it.
+pub fn read_checked(dir: &Path) -> Result<BTreeMap<String, String>> {
+    if let Some((key, _)) = read_table(dir)?.iter().find(|(_, v)| !v.is_str()) {
+        bail!(
+            "{} has `{key}` that is not a quoted colour: fix it or delete the file",
+            dir.join(FILE).display()
+        );
+    }
+    Ok(read(dir))
+}
+
+/// The file as TOML. No file is an empty one.
+fn read_table(dir: &Path) -> Result<toml::Table> {
+    let file = dir.join(FILE);
+    let meta = match fs::symlink_metadata(&file) {
+        Ok(meta) => meta,
+        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(toml::Table::new()),
+        Err(e) => return Err(e).with_context(|| format!("reading {}", file.display())),
+    };
+    if !meta.is_file() || meta.len() > MAX_SIZE {
+        bail!(
+            "{} is not a plain file under {} KB: fix or delete it",
+            file.display(),
+            MAX_SIZE / 1024
+        );
+    }
+    let text = fs::read_to_string(&file).with_context(|| format!("reading {}", file.display()))?;
+    text.parse().map_err(|e: toml::de::Error| {
+        let line = e
+            .span()
+            .map_or(1, |s| text[..s.start].matches('\n').count() + 1);
+        anyhow!(
+            "{} has a mistake on line {line} ({}): fix it or delete the file",
+            file.display(),
+            e.message()
+        )
+    })
 }
 
 /// `palette colours <theme>`: every colour, its original, and the report.
@@ -84,7 +111,7 @@ pub fn sheet(paths: &Paths, name: &str) -> Result<Sheet> {
     let original = theme::load_original(paths, name)?;
     // Your values, before Palette's readability fixes: this is what you edit.
     let now = theme::load_edited(paths, name)?;
-    // Own keys (23b: `editor_selection`): yours or the theme's, else what Palette works out
+    // Own keys (`editor_selection`): yours or the theme's, else what Palette works out
     // from the colours apps get (after its fixes), which is then also the "original".
     let level = crate::normalise::level_for(paths, name);
     let mut fixed = theme::load_fixed(paths, name)?.0.colors;
@@ -129,8 +156,7 @@ pub fn sheet(paths: &Paths, name: &str) -> Result<Sheet> {
 /// caller re-renders if the theme is active (`lib::edit_colours`).
 pub fn apply(paths: &Paths, name: &str, edit: &Edit) -> Result<Changes> {
     let original = theme::load_original(paths, name)?;
-    let mut edits = read(&original.dir);
-    // What each key looks like now, to report only real changes.
+    let mut edits = read_checked(&original.dir)?;
     let now = theme::load_edited(paths, name)?.colors;
     let wanted: Vec<(String, String)> = match edit {
         Edit::Set(changes) => {
@@ -226,7 +252,6 @@ fn write(dir: &Path, name: &str, edits: &BTreeMap<String, String>) -> Result<()>
         let _ = fs::remove_dir(dir);
         return Ok(());
     }
-    fs::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))?;
     let mut text = format!(
         "# Your colour edits to {name}, laid over its own colours.\n\
          # Undo them in Palette's Settings → Colours, or `palette colours {name} --reset`.\n"
@@ -234,10 +259,7 @@ fn write(dir: &Path, name: &str, edits: &BTreeMap<String, String>) -> Result<()>
     for (key, value) in edits {
         text.push_str(&format!("{key} = {}\n", toml::Value::String(value.clone())));
     }
-    let tmp = dir.join(format!(".{FILE}.tmp"));
-    fs::write(&tmp, text).with_context(|| format!("writing {}", tmp.display()))?;
-    fs::rename(&tmp, &file).with_context(|| format!("saving {}", file.display()))?;
-    Ok(())
+    crate::atomic::write(&file, text)
 }
 
 #[cfg(test)]
@@ -306,6 +328,48 @@ mod tests {
         assert_eq!(edits.keys().collect::<Vec<_>>(), ["blue"]);
         apply(&paths, "nord", &Edit::Reset(Some("blue".into()))).unwrap();
         assert!(read(&paths.themes().join("nord")).is_empty());
+    }
+
+    #[test]
+    fn a_broken_file_is_never_written_over() {
+        let (_h, paths) = home();
+        let dir = paths.themes().join("nord");
+        fs::create_dir_all(&dir).unwrap();
+        for text in ["background = \"#101010\"\nred = oops\n", "red = 5\n"] {
+            fs::write(dir.join(FILE), text).unwrap();
+            let err = apply(&paths, "nord", &set("blue", "#654321")).unwrap_err();
+            assert!(format!("{err:#}").contains(FILE), "{err:#}");
+            assert_eq!(fs::read_to_string(dir.join(FILE)).unwrap(), text);
+            apply(&paths, "nord", &Edit::Reset(None)).unwrap_err();
+            assert_eq!(fs::read_to_string(dir.join(FILE)).unwrap(), text);
+        }
+        // An oversized file isn't ours either.
+        let big = format!("# {}\n", "x".repeat(MAX_SIZE as usize));
+        fs::write(dir.join(FILE), &big).unwrap();
+        apply(&paths, "nord", &set("blue", "#654321")).unwrap_err();
+        assert_eq!(fs::read_to_string(dir.join(FILE)).unwrap(), big);
+        // Loading a theme still skips it.
+        assert!(theme::load(&paths, "nord").is_ok());
+    }
+
+    #[test]
+    fn one_bad_value_does_not_hide_the_good_ones_when_a_theme_loads() {
+        let (_h, paths) = home();
+        let dir = paths.themes().join("nord");
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join(FILE), "accent = \"#123456\"\nred = 5\n").unwrap();
+        let theme = theme::load(&paths, "nord").unwrap();
+        assert_eq!(theme.colors.get("accent"), "#123456");
+    }
+
+    #[test]
+    fn a_missing_file_is_just_empty() {
+        let (_h, paths) = home();
+        assert!(
+            read_checked(&paths.themes().join("nord"))
+                .unwrap()
+                .is_empty()
+        );
     }
 
     #[test]

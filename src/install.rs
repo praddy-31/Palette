@@ -162,10 +162,7 @@ pub fn remove(paths: &Paths, name: &str) -> Result<Removal> {
     } else {
         Removal::Trashed(move_to_trash(paths, &dir)?)
     };
-    let mut settings = crate::settings::load(paths)?;
-    if settings.wallpapers.remove(name).is_some() {
-        crate::settings::save(paths, &settings)?;
-    }
+    crate::settings::update(paths, |s| Ok(s.wallpapers.remove(name)))?;
     Ok(result)
 }
 
@@ -192,8 +189,6 @@ pub fn move_to_trash(paths: &Paths, from: &Path) -> Result<PathBuf> {
     fs::rename(from, &target).with_context(|| format!("moving {} to the Trash", from.display()))?;
     Ok(target)
 }
-
-// ---------------------------------------------------------------- sources
 
 /// A catalogue name becomes its repo URL, a Rex theme's name `rex:<id>`; anything else
 /// is used as given.
@@ -379,8 +374,6 @@ fn github(url: &str) -> Option<(String, String)> {
     (ok(owner) && ok(repo) && parts.next().is_none()).then(|| (owner.to_string(), repo.to_string()))
 }
 
-// ---------------------------------------------------------------- building
-
 /// Build `themes/.<name>.partial` from a fetched folder: colours (filled in
 /// where keys are missing), light.mode, preview, wallpapers. Nothing else.
 fn build(paths: &Paths, from: &Path, name: &str, url: &str, keep: &[PathBuf]) -> Result<Installed> {
@@ -405,7 +398,7 @@ fn build(paths: &Paths, from: &Path, name: &str, url: &str, keep: &[PathBuf]) ->
         || table.get("mode").and_then(|v| v.as_str()) == Some("light");
     let (mut colours, filled) = complete(&table, light)?;
     // Roles guessed (from the terminal colours: an Alacritty file, or only `color0`…`color15`
-    // with no quiet text named): marked, so the readability fixes rank them (11e), as the
+    // with no quiet text named): marked, so the readability fixes rank them, as the
     // catalogue's `derived` does for the themes it lists.
     let named = ["muted", "dark_foreground"]
         .iter()
@@ -549,8 +542,6 @@ fn millis() -> u128 {
         .map_or(0, |d| d.as_millis())
 }
 
-// ---------------------------------------------------------------- colours
-
 /// `0xRRGGBB`, `#RGB`, `#RRGGBBAA` → `#rrggbb`.
 fn hex(value: &toml::Value) -> Option<String> {
     let s = value.as_str()?.trim();
@@ -659,7 +650,7 @@ pub fn complete(table: &toml::Table, light: bool) -> Result<(String, Vec<String>
     fill(&mut v, "dark_foreground", mix(&bg, &fg, 0.6));
     fill(&mut v, "light_foreground", mix(&fg, &bg, 0.15));
     fill(&mut v, "bright_foreground", mix(&fg, raised, 0.25));
-    // A selection as bright as the text (snow-black's white on white text, 23b): the theme
+    // A selection as bright as the text (snow-black's white on white text): the theme
     // meant inverted selected text, which Palette can't give every app (they draw the text
     // in the brightest text colour). A grey between background and text instead.
     let mut guessed = Vec::new();

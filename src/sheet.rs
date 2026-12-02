@@ -1,7 +1,7 @@
-//! The theme inspection sheet (ROADMAP 12b): `palette catalog --sheet themes.html` writes one
+//! The theme inspection sheet: `palette catalog --sheet themes.html` writes one
 //! offline page with every catalogue theme drawn as a tiny desktop, as its author made it
-//! and as Palette uses it (Phase 11's fixes at your level), with what changed, how it works
-//! in each kind of app, and search by look (12c). Self-contained: the drawing is
+//! and as Palette uses it (the readability fixes at your level), with what changed, how it works
+//! in each kind of app, and search by look. Self-contained: the drawing is
 //! `app/ui/look.js` itself, embedded, and nothing is loaded from the network.
 
 use std::collections::BTreeSet;
@@ -9,7 +9,7 @@ use std::fmt::Write as _;
 use std::fs;
 use std::path::Path;
 
-use anyhow::{Context, Result};
+use anyhow::Result;
 
 use crate::normalise::Level;
 use crate::paths::Paths;
@@ -109,9 +109,7 @@ pub fn html(paths: &Paths) -> String {
 /// `palette catalog --sheet <file>`: write the page; returns how many themes it shows.
 pub fn write(paths: &Paths, out: &Path) -> Result<usize> {
     let page = html(paths);
-    let tmp = out.with_extension("html.tmp");
-    fs::write(&tmp, page).with_context(|| format!("writing {}", tmp.display()))?;
-    fs::rename(&tmp, out).with_context(|| format!("writing {}", out.display()))?;
+    crate::atomic::write(out, page)?;
     Ok(crate::catalog::entries().len())
 }
 

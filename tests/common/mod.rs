@@ -114,3 +114,15 @@ impl Home {
         fs::read_to_string(self.path(rel)).unwrap()
     }
 }
+
+/// A home with a SketchyBar config, a theme set and the bar managed by Palette.
+pub fn bar_home() -> Home {
+    let home = Home::new();
+    home.write(
+        ".config/sketchybar/sketchybarrc",
+        include_str!("../fixtures/sketchybarrc-owner"),
+    );
+    home.ok(&["set", "tokyo-night"]);
+    home.ok(&["desktop", "bar", "apply"]);
+    home
+}

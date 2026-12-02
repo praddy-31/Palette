@@ -42,7 +42,7 @@ pub const REQUIRED_KEYS: [&str; 23] = [
 const OPTIONAL_KEYS: [(&str, &str); 2] = [("orange", "yellow"), ("brown", "orange")];
 
 /// Keys a theme (or your edits) may set and that stay unset otherwise: Palette works them
-/// out from the others when they're missing (23b: `editor_selection`, the selection editors
+/// out from the others when they're missing (`editor_selection`, the selection editors
 /// draw code on, from [`crate::normalise::editor_selection`]).
 pub const OWN_KEYS: [&str; 1] = ["editor_selection"];
 
@@ -350,7 +350,7 @@ pub fn is_bundled(name: &str) -> bool {
     BUNDLED.iter().any(|(n, _)| *n == name)
 }
 
-/// The words a theme is labelled with (ROADMAP 17d), for the picker, My themes and
+/// The words a theme is labelled with, for the picker, My themes and
 /// `palette list`: `installed` (downloaded), `yours` (made here: new, from a wallpaper, a
 /// copy), and `edited` too when it has colour edits. Bundled themes: none, or just `edited`.
 pub fn badges(theme: &Theme) -> Vec<&'static str> {

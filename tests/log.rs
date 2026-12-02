@@ -1,4 +1,4 @@
-//! `palette log`: off by default, one line per switch and undo when on (Phase 10a).
+//! `palette log`: off by default, one line per switch and undo when on.
 
 mod common;
 
@@ -22,7 +22,7 @@ fn switches_are_logged_only_when_on() {
     assert!(lines[1].contains("  cli  undo to nord  "), "{out}");
     assert!(lines[2].contains("set no-such-theme failed"), "{out}");
     assert_eq!(home.ok(&["log", "show", "-n", "1"]).lines().count(), 1);
-    // `-n` alone means show (it was silently ignored until 2026-11-08).
+    // `-n` alone means show.
     let two = home.ok(&["log", "-n", "2"]);
     assert_eq!(two.lines().count(), 2, "{two}");
     assert!(two.contains("undo to nord"), "{two}");

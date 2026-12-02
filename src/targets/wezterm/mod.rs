@@ -22,11 +22,12 @@ use crate::paths::Paths;
 use crate::system::Outcome;
 use crate::wiring::{Import, MARKER, Wiring};
 
-/// How the line from before glass (2026-11-01) starts.
+/// How the line from before glass starts.
 const OLD_LINE: &str = "pcall(function() config.colors = dofile(";
 
 pub const TARGET: Target = Target {
     name: "wezterm",
+    group: super::Group::Terminal,
     output: Some(Output {
         file: "wezterm.lua",
         template: include_str!("template.lua"),

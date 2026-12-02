@@ -294,7 +294,7 @@ pub struct Prompt {
 }
 
 impl Default for Prompt {
-    /// The owner's layout: logo, folder, git, languages, time.
+    /// The default layout: logo, folder, git, languages, time.
     fn default() -> Self {
         let block = |colour: &str, text: &str, modules: &[&str]| Block {
             colour: colour.into(),
@@ -1054,7 +1054,7 @@ pub fn preview(paths: &Paths, p: &Prompt) -> Result<Vec<Span>> {
     apply(&mut doc, p)?;
     let themed = crate::targets::starship::themed(paths, &doc.to_string())?;
     let file = paths.root().join("desktop/prompt-preview.toml");
-    super::write_atomic(&file, &themed, false)?;
+    crate::atomic::write(&file, &themed)?;
     let home = paths.home().to_string_lossy().into_owned();
     let out = system::run_env(
         "starship",

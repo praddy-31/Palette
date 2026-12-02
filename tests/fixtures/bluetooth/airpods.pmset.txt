@@ -1,0 +1,5 @@
+Now drawing from 'Battery Power'
+ -InternalBattery-0 (id=1)	63%; discharging; 5:05 remaining present: true
+ -Example AirPods (id=103)	70%; discharging present: true
+ -Example AirPods (id=103)	60%; discharging present: true
+ -Example AirPods (id=103)	15%; charging present: true

@@ -1,5 +1,5 @@
-//! Phase 27b: Orca's plugin files, rendered for every bundled theme. Orca refuses an app
-//! theme without `--background` and `--foreground` (`orca plugin validate`, 2026-11-16),
+//! Orca's plugin files, rendered for every bundled theme. Orca refuses an app
+//! theme without `--background` and `--foreground` (`orca plugin validate`),
 //! so each half of `orca.json` must be JSON with the keys Orca reads.
 #![cfg(target_os = "macos")]
 

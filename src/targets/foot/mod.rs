@@ -4,7 +4,7 @@
 //! open ones keep theirs. foot 1.26 renamed `[colors]` to `[colors-dark]`,
 //! so the section name follows the installed version.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use anyhow::Result;
 
@@ -15,27 +15,23 @@ use crate::wiring::{Import, Wiring};
 
 pub const TARGET: Target = Target {
     name: "foot",
+    group: super::Group::Terminal,
     output: Some(Output {
         file: "foot.ini",
         template: include_str!("template.ini"),
         overridable: true,
         finish: Some(finish),
     }),
-    wiring: Wiring::Import(Import::new(configs, line, at_top)),
+    wiring: Wiring::Import(Import::new(
+        |paths| super::existing(paths.config_home().join("foot/foot.ini")),
+        line,
+        at_top,
+    )),
     installed: |_| super::has_program("foot"),
     reload: |_| Outcome::Unchanged("new foot windows use it; open ones keep their colours".into()),
     platforms: Platforms::Linux,
     ..BASE
 };
-
-fn configs(paths: &Paths) -> Vec<PathBuf> {
-    let conf = paths.config_home().join("foot/foot.ini");
-    if conf.is_file() {
-        vec![conf]
-    } else {
-        Vec::new()
-    }
-}
 
 fn line(_: &Paths, generated: &Path) -> String {
     format!("include={}", generated.display())

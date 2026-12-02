@@ -206,7 +206,7 @@ fn pills_move_from_the_command_line() {
 
 /// Removing Palette from every config and setting it up again leaves a managed bar as the
 /// Bar page writes it: the theme pill's line before the block that colours and places it
-/// (owner, 2026-11-08: appended at the end, the pill came out grey and out of place).
+/// (appended at the end, the pill came out grey and out of place).
 #[test]
 fn setting_up_again_keeps_the_managed_bar_in_order() {
     let home = home();
@@ -235,7 +235,7 @@ fn setting_up_again_keeps_the_managed_bar_in_order() {
     assert_eq!(home.read(".config/sketchybar/sketchybarrc"), built);
 }
 
-/// A managed bar keeps its colours when Palette's lines are taken out (owner, 2026-11-08: the
+/// A managed bar keeps its colours when Palette's lines are taken out (the
 /// workspace numbers, stats and pills turned invisible): the theme's colours are written in
 /// the file before Palette's line, which overrides them while it's there.
 #[test]
@@ -344,4 +344,45 @@ fn the_other_displays_gap_follows_the_bar() {
         home.fails(&["desktop", "bar", "set", "height=9"])
             .contains("height is 10 to 80")
     );
+}
+
+#[test]
+fn giving_a_config_back_restores_its_permissions() {
+    use std::os::unix::fs::PermissionsExt;
+    let home = home();
+    let rc = home.path(".config/borders/bordersrc");
+    let mode = || std::fs::metadata(&rc).unwrap().permissions().mode() & 0o777;
+    for mine in [0o600, 0o644, 0o700, 0o755] {
+        std::fs::set_permissions(&rc, std::fs::Permissions::from_mode(mine)).unwrap();
+        home.ok(&["desktop", "borders", "set", "width=3"]);
+        assert_eq!(mode() & 0o100, 0o100, "Palette's script must be runnable");
+        home.ok(&["desktop", "borders", "release"]);
+        assert_eq!(mode(), mine);
+        assert_eq!(home.read(".config/borders/bordersrc"), BORDERS);
+    }
+}
+
+#[test]
+fn a_private_config_stays_private() {
+    use std::os::unix::fs::PermissionsExt;
+    let home = home();
+    let toml = home.path(".aerospace.toml");
+    std::fs::set_permissions(&toml, std::fs::Permissions::from_mode(0o600)).unwrap();
+    home.ok(&["desktop", "windows", "set", "gaps.inner_horizontal=14"]);
+    assert!(home.read(".aerospace.toml") != AEROSPACE, "nothing written");
+    let mode = std::fs::metadata(&toml).unwrap().permissions().mode() & 0o777;
+    assert_eq!(mode, 0o600);
+}
+
+/// `palette desktop set look=ring` names no tool: it used to print the overview and change
+/// nothing, exit 0. It must fail and say which form works, and write nothing.
+#[test]
+fn a_command_without_a_tool_fails_and_says_which() {
+    let home = Home::new();
+    let before = home.ok(&["desktop", "bar"]);
+    let err = home.fails(&["desktop", "set", "look=ring"]);
+    assert!(err.contains("palette desktop bar set"), "{err}");
+    assert_eq!(home.ok(&["desktop", "bar"]), before);
+    // The overview alone still works.
+    assert!(home.ok(&["desktop"]).contains("bar"));
 }

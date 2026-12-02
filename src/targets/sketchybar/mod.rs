@@ -7,6 +7,7 @@ use crate::wiring::{self, Import, Wiring};
 
 pub const TARGET: Target = Target {
     name: "sketchybar",
+    group: super::Group::Desktop,
     output: Some(Output {
         file: "sketchybar.sh",
         template: include_str!("template.sh"),
@@ -116,7 +117,7 @@ fn configs(paths: &Paths) -> Vec<PathBuf> {
 }
 
 /// Also used by `sketchybar-item`: both live in the same bar.
-/// A bar Palette manages only gets its colours set (ROADMAP 15a); yours is reloaded, and so
+/// A bar Palette manages only gets its colours set; yours is reloaded, and so
 /// is Palette's if setting them failed.
 pub(super) fn reload(paths: &Paths) -> Outcome {
     if !system::is_running("sketchybar") {

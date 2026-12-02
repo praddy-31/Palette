@@ -13,6 +13,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use anyhow::{Context, Result};
 
+use crate::atomic;
 use crate::paths::Paths;
 use crate::targets::{self, Target};
 
@@ -21,6 +22,8 @@ pub const MARKER: &str = "Added by palette init (undo: palette init --remove)";
 
 /// Backup folders kept; older ones are deleted by the next `init`.
 const KEEP_BACKUPS: usize = 5;
+/// The length of `timestamp()`'s output.
+const TIMESTAMP_LEN: usize = 18;
 
 /// How a target hooks into the user's config.
 #[derive(Debug)]
@@ -101,15 +104,11 @@ impl Import {
     }
 }
 
-// ---------------------------------------------------------------- lines
-
 /// `[ -f "$HOME/…/x.sh" ] && source "$HOME/…/x.sh"`: harmless if Palette is gone.
 pub fn source_line(paths: &Paths, generated: &Path) -> String {
     let p = paths.for_shell(generated);
     format!("[ -f \"{p}\" ] && source \"{p}\"")
 }
-
-// ---------------------------------------------------------------- placement
 
 /// Append at the end, so Palette's values override earlier ones.
 pub fn at_end(contents: &str, block: &str) -> Result<String, String> {
@@ -268,8 +267,6 @@ pub fn remove_block(contents: &str, line: &str) -> String {
     }
     out
 }
-
-// ---------------------------------------------------------------- init / remove
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Step {
@@ -439,12 +436,15 @@ pub fn run_for(paths: &Paths, chosen: &[&Target], remove: bool, dry_run: bool) -
         back_up(paths, &dir, &w.path)?;
     }
     for w in &writes {
-        write_in_place(&w.path, &w.text)?;
+        // The old value is kept before the setting changes: if it can't be kept, nothing
+        // changes, rather than a setting that `--remove` can't put back.
         let key = key_for(&items[w.item], &w.path);
-        match &w.remember {
-            Some(previous) => remember(paths, &key, previous)?,
-            None if items[w.item].step == Step::Restore => forget(paths, &key)?,
-            None => {}
+        if let Some(previous) = &w.remember {
+            remember(paths, &key, previous)?;
+        }
+        atomic::write(&w.path, &w.text)?;
+        if w.remember.is_none() && items[w.item].step == Step::Restore {
+            forget(paths, &key)?;
         }
     }
     if remove {
@@ -454,7 +454,7 @@ pub fn run_for(paths: &Paths, chosen: &[&Target], remove: bool, dry_run: bool) -
             }
         }
     }
-    remove_old_backups(paths)?;
+    let _ = remove_old_backups(paths);
     Ok(Report {
         items,
         backup: dir.is_dir().then_some(dir),
@@ -637,8 +637,6 @@ fn key_for(item: &Item, path: &Path) -> String {
     }
 }
 
-// ---------------------------------------------------------------- remembered settings
-
 fn previous_file(paths: &Paths, target: &str) -> PathBuf {
     paths
         .root()
@@ -655,14 +653,11 @@ fn remember(paths: &Paths, target: &str, previous: &Option<String>) -> Result<()
     if file.exists() {
         return Ok(());
     }
-    if let Some(dir) = file.parent() {
-        fs::create_dir_all(dir)?;
-    }
     let text = match previous {
         Some(value) => format!("set\n{value}"),
         None => "unset".to_string(),
     };
-    fs::write(&file, text).with_context(|| format!("writing {}", file.display()))
+    atomic::write(&file, text)
 }
 
 /// The value saved by `remember`: `Some(None)` means "it wasn't set".
@@ -681,8 +676,6 @@ fn forget(paths: &Paths, target: &str) -> Result<()> {
         _ => Ok(()),
     }
 }
-
-// ---------------------------------------------------------------- backups
 
 /// A new `backup/<UTC time>` folder name, suffixed if two runs share a second
 /// (so a quick `init --remove` never overwrites the originals).
@@ -705,21 +698,51 @@ pub fn new_backup_dir(paths: &Paths, label: &str) -> PathBuf {
     dir
 }
 
+/// Keep the newest `KEEP_BACKUPS` of the folders Palette made; any other name is the user's.
+/// A failure here must not turn a finished change into an error, so callers ignore it.
 pub fn remove_old_backups(paths: &Paths) -> Result<()> {
     let Ok(entries) = fs::read_dir(paths.backups()) else {
         return Ok(());
     };
-    let mut dirs: Vec<PathBuf> = entries
+    let mut made: Vec<_> = entries
         .flatten()
-        .map(|e| e.path())
-        .filter(|p| p.is_dir())
+        .filter(|e| e.path().is_dir())
+        .filter_map(|e| {
+            let name = e.file_name().into_string().ok()?;
+            Some((backup_order(&name)?, e.path()))
+        })
         .collect();
-    dirs.sort();
-    let excess = dirs.len().saturating_sub(KEEP_BACKUPS);
-    for old in &dirs[..excess] {
+    made.sort();
+    let excess = made.len().saturating_sub(KEEP_BACKUPS);
+    for (_, old) in &made[..excess] {
         fs::remove_dir_all(old).with_context(|| format!("removing {}", old.display()))?;
     }
     Ok(())
+}
+
+/// Where a name made by `new_backup_dir` sorts (`<time>[-label][-number]`), or `None` for any
+/// other name. Text order would put `-10` before `-2`.
+fn backup_order(name: &str) -> Option<(String, u32, String)> {
+    let (time, rest) = name.split_at_checked(TIMESTAMP_LEN)?;
+    let shape = b"dddd-dd-ddTddddddZ";
+    let fits = time.bytes().zip(shape).all(|(c, s)| match s {
+        b'd' => c.is_ascii_digit(),
+        _ => c == *s,
+    });
+    if !fits {
+        return None;
+    }
+    let (label, number) = match rest.strip_prefix('-') {
+        _ if rest.is_empty() => ("", 0),
+        None => return None,
+        Some(rest) => match rest.rsplit_once('-').unwrap_or(("", rest)) {
+            (label, n) if !n.is_empty() && n.bytes().all(|c| c.is_ascii_digit()) => {
+                (label, n.parse().ok()?)
+            }
+            _ => (rest, 0),
+        },
+    };
+    Some((time.to_string(), number, label.to_string()))
 }
 
 /// Copy `path` into `dir`, keeping its path relative to home.
@@ -738,32 +761,14 @@ fn back_up(paths: &Paths, dir: &Path, path: &Path) -> Result<()> {
     Ok(())
 }
 
-/// Replace a file's contents atomically, keeping its permissions (sketchybarrc
-/// must stay executable). If the path is a symlink (dotfiles managers), the
-/// file it points to is updated and the link is kept.
 /// Change a config Palette already wired (a target's own value, such as
 /// Zed's theme name): back it up first, then write it in place.
 pub fn change_in_place(paths: &Paths, path: &Path, text: &str) -> Result<()> {
     let dir = backup_dir(paths);
     back_up(paths, &dir, path)?;
-    write_in_place(path, text)?;
-    remove_old_backups(paths)
-}
-
-fn write_in_place(path: &Path, text: &str) -> Result<()> {
-    if !path.exists() {
-        if let Some(dir) = path.parent() {
-            fs::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))?;
-        }
-        return fs::write(path, text).with_context(|| format!("creating {}", path.display()));
-    }
-    let real = fs::canonicalize(path).with_context(|| format!("resolving {}", path.display()))?;
-    let permissions = fs::metadata(&real)?.permissions();
-    let name = real.file_name().unwrap_or_default().to_string_lossy();
-    let tmp = real.with_file_name(format!(".{name}.palette-tmp"));
-    fs::write(&tmp, text).with_context(|| format!("writing {}", tmp.display()))?;
-    fs::set_permissions(&tmp, permissions)?;
-    fs::rename(&tmp, &real).with_context(|| format!("updating {}", real.display()))
+    atomic::write(path, text)?;
+    let _ = remove_old_backups(paths);
+    Ok(())
 }
 
 /// `2026-10-11T104412Z`, UTC (std has no local time zone support).
@@ -801,6 +806,66 @@ mod tests {
 
     const BLOCK: &str = "# M\nLINE";
 
+    fn backup_names(paths: &Paths) -> Vec<String> {
+        let mut names: Vec<String> = fs::read_dir(paths.backups())
+            .unwrap()
+            .map(|e| e.unwrap().file_name().into_string().unwrap())
+            .collect();
+        names.sort();
+        names
+    }
+
+    #[test]
+    fn trimming_keeps_the_newest_five_and_never_touches_other_names() {
+        let d = tempfile::tempdir().unwrap();
+        let paths = Paths::fake_home(d.path());
+        for name in [
+            "manual-20261029-231126",
+            "manual-a",
+            "manual-b",
+            "manual-c",
+            "manual-d",
+            "20261028-165207",
+        ] {
+            fs::create_dir_all(paths.backups().join(name)).unwrap();
+        }
+        for day in 1..=6 {
+            fs::create_dir_all(paths.backups().join(format!("2026-11-0{day}T093000Z"))).unwrap();
+        }
+        remove_old_backups(&paths).unwrap();
+        let names = backup_names(&paths);
+        assert!(
+            names.contains(&"2026-11-06T093000Z".to_string()),
+            "newest lost"
+        );
+        assert!(
+            !names.contains(&"2026-11-01T093000Z".to_string()),
+            "oldest kept"
+        );
+        assert_eq!(names.iter().filter(|n| n.starts_with("2026-")).count(), 5);
+        assert_eq!(names.iter().filter(|n| !n.starts_with("2026-")).count(), 6);
+    }
+
+    #[test]
+    fn same_second_backups_sort_by_number_not_text() {
+        let d = tempfile::tempdir().unwrap();
+        let paths = Paths::fake_home(d.path());
+        let stamp = "2026-11-01T093000Z";
+        let mut made = vec![stamp.to_string()];
+        made.extend((1..=11).map(|n| format!("{stamp}-{n}")));
+        made.push(format!("{stamp}-import"));
+        made.push(format!("{stamp}-import-2"));
+        for name in &made {
+            fs::create_dir_all(paths.backups().join(name)).unwrap();
+        }
+        remove_old_backups(&paths).unwrap();
+        let mut kept = backup_names(&paths);
+        kept.sort();
+        let mut want: Vec<String> = (7..=11).map(|n| format!("{stamp}-{n}")).collect();
+        want.sort();
+        assert_eq!(kept, want, "the five newest are the highest numbers");
+    }
+
     #[test]
     fn colour_statements() {
         assert!(is_colour_statement("PILL=0xf0292e42\n"));
@@ -819,7 +884,7 @@ mod tests {
         assert!(!is_colour_statement("SHORT=0xfff"));
     }
 
-    /// Regression: the owner's sketchybarrc has `color=0x…` inside a
+    /// Regression: a sketchybarrc has `color=0x…` inside a
     /// continued command after the colour block.
     #[test]
     fn never_splits_a_continued_command() {

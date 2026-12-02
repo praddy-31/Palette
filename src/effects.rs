@@ -226,19 +226,20 @@ pub fn default_wallpaper(paths: &Paths, theme: &Theme) -> Option<PathBuf> {
 /// on (`None`: back to its first).
 pub fn set_default_wallpaper(paths: &Paths, theme: &Theme, name: Option<&str>) -> Result<()> {
     let _lock = crate::lock::exclusive(paths)?;
-    let mut settings = crate::settings::load(paths)?;
-    match name {
-        Some(name) => {
-            wallpaper_named(theme, name)?;
-            settings
-                .wallpapers
-                .insert(theme.name.clone(), name.to_string());
+    crate::settings::update(paths, |settings| {
+        match name {
+            Some(name) => {
+                wallpaper_named(theme, name)?;
+                settings
+                    .wallpapers
+                    .insert(theme.name.clone(), name.to_string());
+            }
+            None => {
+                settings.wallpapers.remove(&theme.name);
+            }
         }
-        None => {
-            settings.wallpapers.remove(&theme.name);
-        }
-    }
-    crate::settings::save(paths, &settings)
+        Ok(())
+    })
 }
 
 /// The wallpaper Palette last set, if any.
@@ -263,9 +264,7 @@ pub fn set_wallpaper(paths: &Paths, image: &std::path::Path) -> Result<Outcome> 
             Err(e) => return Ok(Outcome::Failed(automation_hint(e))),
         }
     };
-    fs::create_dir_all(paths.root())?;
-    fs::write(paths.wallpaper_state(), format!("{}\n", image.display()))
-        .context("saving the wallpaper choice")?;
+    crate::atomic::write(&paths.wallpaper_state(), format!("{}\n", image.display()))?;
     // See-through apps' text was lifted for the old wallpaper (11g): follow the new one.
     // Best effort: a failed re-render never fails the wallpaper change.
     let _ = glass_follows_wallpaper(paths);

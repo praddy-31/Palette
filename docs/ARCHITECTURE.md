@@ -8,7 +8,7 @@ each app it themes. It writes them all at once into `~/.config/palette/current/`
 tells the running apps to reload. Your own configs are never rewritten. `palette init`
 adds one marked line to each of them, pointing at Palette's generated file. All the
 logic lives in one Rust library crate (`palette`). There are two equal front doors:
-- **the CLI:** `src/main.rs`, using `clap`;
+- **the CLI:** `src/main.rs` and `src/cli/`, using `clap`;
 - **the Tauri app:** `app/src/main.rs` plus plain HTML/JS in `app/ui/`.
 
 Both only call the library.
@@ -36,7 +36,10 @@ Both only call the library.
 
 | File | Job | Key items |
 | --- | --- | --- |
-| `lib.rs` | Commands as functions, used by both front doors | `switch` / `switch_with_wallpaper` (`src/lib.rs:51`, `:57`), `undo` (`:95`), `current` (`:108`), `next_theme` / `prev_theme` (`:116`, `:121`), `fill_missing_outputs` (`:151`), `refresh` (`:175`), `init` (`:204`), `EXTRAS` (`:237`), `apps` / `set_app` (`:254`, `:290`), `import` (`:342`). Every one that changes state takes the switch lock (`lock::exclusive`) first |
+| `lib.rs` | Commands as functions, used by both front doors; the next three files are re-exported, so every name is `palette::…` | `switch` / `switch_with_wallpaper`, `undo`, `step`, `current`, `fill_missing_outputs`, `refresh`, `rerender`, `edit_colours`, `import`. Every one that changes state takes the switch lock (`lock::exclusive`) first |
+| `apps.rs` | Wiring the configs and the apps switched on and off; the apps told again when they start | `init`, `EXTRAS`, `apps` / `set_app`, `catch_up` |
+| `looks.rs` | The settings that change how things look: save, then render again if it changed | `glass`, `font`, `zed_look`, `obsidian_look`, `readability`, `set_monochrome`, `performance`, `herdr_frost`, `set_*` |
+| `names.rs` | Display names and pinned apps | `resolve`, `title`, `rename`, `pins` / `pin` / `unpin_theme` |
 | `paths.rs` | Every path Palette uses, and fake-home mode | `Paths` (`src/paths.rs:14`), `from_env` (`:41`, reads `PALETTE_HOME` / `XDG_CONFIG_HOME`), `fake_home` (`:24`), `is_fake` (`:63`), `themes()`, `current()`, `generations()`, `backups()`, `wallpaper_state()`, `for_shell` (`:95`, writes `$HOME/...` paths) |
 | `theme.rs` | Parse and validate `colors.toml`; list and load themes; 23 bundled themes compiled in | `REQUIRED_KEYS` (`src/theme.rs:14`), `Colors::parse` (`:150`, reports every problem), `Colors::ansi` (`:218`), `Theme` (`:245`), `load` (`:293`, a user theme shadows a bundled one of the same name), `list` (`:339`), `is_valid_name` (`:230`) |
 | `render.rs` | minijinja environment, filters, template context, theme overrides; pinned apps (`settings.pins`, ROADMAP 24) render from their own theme (`Rendering` per theme: context + glass lifts) | `render` (`src/render.rs:27`), `render_one` (`:37`), `environment` (`:75`), `context` (`:101`), filters `bare`, `argb`, `ink`, `rgb`, `hsl` (`:126`–`:163`), `read_override` (`:194`) |
@@ -45,8 +48,8 @@ Both only call the library.
 | `wiring.rs` | `palette init`: adds or removes the one line in each app's config, changes one-setting apps, takes backups | `Wiring` (`src/wiring.rs:27`), `Import` (`:38`), `Setting` (`:57`), `run` / `run_for` (`:341`, `:361`), `has_block` / `remove_block` (`:213`, `:222`), `Step` (`:242`), `is_wired` (`:285`), `new_backup_dir` / `remove_old_backups` (`:655`, `:669`), keeps 5 backups |
 | `effects.rs` | Everything after the files are written: reload apps, set light/dark, choose and set the wallpaper | `apply` (`src/effects.rs:22`), `Reloads` (`:72`, dedupes shared reloads), `wallpaper_effect` (`:123`, checks the Wallpaper setting *before* anything is chosen; real and fake homes both use it), `theme_wallpaper` (`:141`), `default_wallpaper` / `set_default_wallpaper` (`:161`, `:169`), `set_wallpaper` (`:193`), `step_wallpaper` (`:216`), `add_wallpapers` / `remove_wallpaper` (`:236`, `:273`) |
 | `system.rs` + `system/` | The only module that runs programs or touches the OS. `system.rs` holds what both systems share (`Outcome`, `run` / `run_in` / `run_env` adding Homebrew folders to `PATH`, `find_program`, `is_running`, `signal`, `parse_version`, `time_zone_name`); the rest has one file per system with the same function names, only one compiled (`#[cfg(target_os)]`) | `system/macos.rs`: `set_dark_mode` / `set_wallpaper` (`osascript`, System Events), `dark_mode`, `defaults_read`, `apple_script`, `app_executable` (`plutil`), `has_developer_tools`, `copy_to_clipboard` (`pbcopy`), `reveal` (Finder), `open_app` (`palette://` link), `utc_offset_minutes` (`date -r`). `system/linux.rs`: the same per desktop session (GNOME `gsettings`, KDE `plasma-apply-wallpaperimage`, Noctalia `noctalia msg`; `wl-copy`/`xclip`, `xdg-open`, `date -d`; `open_app` starts `palette-app` next to the CLI or on `PATH`, own process group; `run_desktop` borrows the newest live Wayland display's environment). `system/session.rs`: `Platform` (built-for system, or `PALETTE_PLATFORM` in a fake home) and `Session` (macOS / GNOME / KDE / niri ± Noctalia / other, from `XDG_CURRENT_DESKTOP`, `NIRI_SOCKET`, a running `noctalia`, or `loginctl` over SSH; `PALETTE_SESSION` in a fake home). `displays.rs` (CoreGraphics callback, the app re-applies the wallpaper when a display is plugged in) / `displays_linux.rs` (no-op); `fonts.rs` (CoreText) / `fonts_linux.rs` (`fc-list`) |
-| `settings.rs` | `settings.toml`: hotkey, Dock, welcome flag, per-app off list, default wallpapers, Obsidian look, `[schedule]`, favourites, `next_cycles`, `[glass.<app>]`, `[fonts.<app>]`, `[names]`, `[pins]` (an app kept on its own theme) | `Settings` (`src/settings.rs:18`), `load` / `save` (`:69`, `:143`), `is_on` (`:60`), `normalise_hotkey` (`:203`) |
-| `doctor.rs` | Read-only health check (`palette doctor`, Settings → Setup → Check). Target notes can be `Note::info` (`src/targets/mod.rs:87`): shown, but not counted as a problem | `run` (`src/doctor.rs:47`), `Row`, `Status`, `theme_row`, `target_row`, `command_row` (warns about several `palette` binaries) |
+| `settings/` | `settings.toml`: hotkey, Dock, welcome flag, per-app off list, default wallpapers, Obsidian look, `[schedule]`, favourites, `next_cycles`, `[glass.<app>]`, `[fonts.<app>]`, `[names]`, `[pins]` (an app kept on its own theme) | `mod.rs`: `Settings`, `load` / `update` (the only writer: locks, loads, runs a closure, saves), `is_on`; `app`, `glass`, `fonts`, `performance`, `hotkey` (`normalise_hotkey`): the types |
+| `doctor.rs` | Read-only health check (`palette doctor`, Settings → Setup → Check). Target notes can be `Note::info` (`src/targets/mod.rs:137`): shown, but not counted as a problem | `run` (`src/doctor.rs:47`), `Row`, `Status`, `theme_row`, `target_row`, `command_row` (warns about several `palette` binaries) |
 | `thumbs.rs` | 480 px JPEG previews made with macOS `sips`, cached by path + size + modification time | `thumbnail` (`src/thumbs.rs:30`), `image` (`:40`) |
 | `sync.rs` | `palette export` / `import`: a plain folder you carry to another Mac | `export` (`src/sync.rs:228`), `import` (`:346`), `SyncConfig` (`:31`), `default_configs` (`:44`) |
 | `install.rs` | Community themes: download, convert, install, update, remove. A theme you made yourself is moved to the Trash on remove; an installed one is deleted (it can be fetched again) | `install` (`src/install.rs:42`), `update` (`:70`), `installed` (`:92`), `Removal` (`:109`), `remove` (`:135`), `move_to_trash` (`:171`, a rename into `~/.Trash`, also used for starter configs), `slug` (`:200`), `complete` (`:517`, fills in missing colour keys) |
@@ -67,15 +70,16 @@ Both only call the library.
 | `ranking.rs` | Ranked roles and the theme's own colours (from the colour lab): `rank` re-chooses roles that break the rules from the theme's own colours (guessed themes: every rule; named themes: only the ordering rules); `reuse` swaps a colour the fixes would invent for one of the theme's own within ΔE 0.05. `roles_of` tells guessed from named (catalogue `derived`, or `GUESSED_MARK` written by the importer); a key in `edits.toml` is never touched | `rank`, `reuse`, `Roles`, `roles_of`, `order_problems`, `REUSE_DE` |
 | `verify.rs` | Read-only read-back after a switch (`palette verify [<app>]`, Settings → Setup → What apps show): each target's `verify` plus macOS light/dark; `Done` = shows the theme, `Failed` = doesn't, `Skipped` = can't tell. Programs are never asked in a fake home | `run`, `Row`, `same_file`, `hex_colours`; checks in `targets/{sketchybar,rex,zed,vscodium,herdr_app,orca}` (Rex via `rex/verify.js`, JXA) |
 | `check.rs` | `palette check [theme]`: contrast report. Every colour pair a theme is used for is measured; pairs below the minimum are listed with what Palette does about them and a suggested colour. the report is on the colours as used (after fixes), lists the fixes (`Report::fixed`), and uses the same 3 % slack. Separate from `doctor`, which checks wiring | `BODY` 4.5, `SECONDARY` 2.5, `COMMENTS` 1.6 (`src/check.rs:21`–`:25`), `Issue` (`:139`), `Report` (`:175`), `colors` (`:197`), `run` (`:232`); `Report::glass` (lift lines per see-through app); `apps` / `app_verdicts`: per kind of app (terminals, editors, lists, Palette's windows) ok / weak / bad from what each draws (`palette check --app`, Settings → Colours) |
-| `tools.rs` + `tools/starters/` | `palette tools`: the programs Palette themes but does not ship (SketchyBar, JankyBorders, AeroSpace, gowall), with the Homebrew commands to get them, and optional starter configs compiled into the binary (`sketchybar/`, `borders/`, `aerospace/`). Palette never runs Homebrew | `status` (`src/tools.rs:197`), `add_starter` (`:343`, refuses if the tool has any config), `remove_starter` (`:411`, to the Trash, only while the files are exactly what Palette wrote), `start_command` (`:248`), `open_terminal` (`:451`) |
+| `tools.rs` + `tools/starters/` | `palette tools`: the programs Palette themes but does not ship (SketchyBar, JankyBorders, AeroSpace, gowall), with the Homebrew commands to get them, and optional starter configs compiled into the binary (`sketchybar/`, `borders/`, `aerospace/`). Palette never runs Homebrew | `status` (`src/tools.rs:197`), `add_starter` (`:343`, refuses if the tool has any config), `remove_starter` (`:411`, to the Trash, only while the files are exactly what Palette wrote), `open_terminal` (`:451`) |
 | `library.rs` | The wallpaper library `~/.config/palette/wallpapers/`: pictures that belong to no theme. Use one now, copy it into a theme (optionally recoloured), or make a theme from it. Names are paths inside the folder; `list` walks regular files only and never follows symlinks | `dir` (`src/library.rs:25`), `list` (`:50`), `find` (`:125`), `add` (`:138`), `remove` (`:172`), `use_now` (`:187`), `add_to_theme` (`:195`), `new_theme` (`:216`), `sanitise` (`:239`) |
 | `launcher.rs` | Linux: the app's launcher entry `~/.local/share/applications/palette.desktop` ("Quick switch" and "Settings" actions, icon in Palette's folder), written by the app at every start unless the app lives under `/usr` (a package brings its own); removed by `init --remove` | `install`, `remove`, `desktop_file`, `quote` (Exec quoting per the desktop entry spec) |
 | `fetch.rs` | Wallpapers from a link: one picture, or a GitHub repo or folder, listed through the git trees API and downloaded file by file into the library. The only network code besides `install.rs`. Caps: 40 MB a file, 200 files and 2 GB a download | `Link` (`src/fetch.rs:41`), `list` (`:270`), `select` (`:397`), `check_caps` (`:453`), `download` (`:488`), `image_kind` (`:635`, checks magic bytes) |
+| `atomic.rs` | Every write to a file somebody else may read or that must survive a crash: temp file + rename, permissions and symlinks kept; names for temporary files | `write`, `write_script`, `restore`, `unique_name` |
 | `edits.rs` | Your colour edits: `themes/<name>/edits.toml`, laid over a theme's own colours by `theme::load` (`theme::load_original` skips them). Set, reset one or all, or apply every `check` suggestion | `apply` (`Edit::Set` / `Reset` / `FixContrast`), `sheet`, `read`; `lib::edit_colours` re-renders the active theme |
-| `desktop/` | Settings → Bar / Windows / Borders (`palette desktop`). Per tool: Palette writes the config only once you let it manage it (`manage` keeps your file as `desktop/backups/<tool>/original`; `release` restores it); every change backs up first (`KEEP` 5, `restore` goes back) and writes atomically. Settings in `desktop/<tool>.toml`. Reloads are skipped in fake homes | `mod.rs`: `Tool`, `status`, `get`, `set`, `set_keys`, `manage`, `release`, `backups`, `restore`. `macos.rs`: Dock and menu bar (`read`, `set`). `prompt.rs`: Starship (`Prompt`, `Block`, `MODULES`, `OPTIONS`, `from_text` reads a format into blocks, `render` key by key, `preset`, `preview` + `ansi_spans`). `bar/`: `Bar`, `Pill` (side `left` / `center` / `right`, `SIDES`), `Place` + `Bar::move_pill` / `find_pill` / `screen_order` (whole-pill moves for `palette desktop bar move` and the page's drag and ◀ ▶, via the app's `bar_move_pill`), `Bar::split_pill` / `merge_pill` / `duplicate_pill` (18, S7), a pill's own `colour` / `opacity` (S9) and an item's `hide_in_performance` (S11, applied in `render` while "Slower bar" is on), `presets.rs` (ready pills, whole layouts, looks: `PRESETS`, `add`, `LOOKS`, `with_look`), `saved.rs` (saved bars in `desktop/bars/<name>.toml`, `.in-use` names the one every write also updates via `follow`; `save_as`, `use_bar`, `use_if_needed`, `rename`, `delete`; the schedule's `day_bar` / `night_bar`), `live.rs` (`values`: labels from `sketchybar --query`; `needs`: why an item can't work here; `have`), now playing (ROADMAP 20: the `nowplaying` item with `beats` / `width` / `scroll` / `action`, `beat.N` items, `beat_range`, `wants_beats`; scripts `nowplaying.sh` + `nowplaying.js`, the osascript feeder that writes `~/Library/Caches/palette/nowplaying.state`), `Item`, `KINDS` (the pill library), `SLOTS` (workspace slots spaces.sh fills), `render` (sketchybarrc + scripts in `~/.config/palette/bar/`, plus `icons.sh` from `Bar::icons`: your app icons, read by `spaces.sh` and `front_app.sh` before the icon font's map; `set_icon`, `glyphs`, `open_apps`; `update_scripts` keeps the scripts at this version, ROADMAP 28), `import` (reads your sketchybarrc), `recolour` + `recolour.rs` (a theme switch on a managed bar: a colour-only batch made from the sketchybarrc and item file on disk, then `--update`, instead of `--reload`), and the scripts (`spaces.sh`, `stats.sh` (network, disk, VPN; starts the feeder), `stats_feed.sh` (one long-running `macmon pipe` + awk for CPU, GPU, memory, temperatures, power; `stats.sh` does those itself without macmon), `widgets.sh`, `habits.sh`, `front_app.sh`). `windows.rs`: `Windows`, `Shortcut`, `COMMANDS`, key-by-key `render` with `toml_edit` (shortcuts too), `import`, `prepare`, `running_apps`. Bar fonts: `bar::font_warnings` asks `system/fonts.rs` (CoreText: `families`, `styles`). `borders.rs`: `Borders`, `render`, `import` |
-| `targets/mod.rs` | The `Target` type and the list of all 35 targets | `Target` (`src/targets/mod.rs:35`), `Output` (`:55`), `Note` (`:70`, `ok` / `info` / `fix`), `BASE` (`:104`), `ALL` (`:115`), `has_program` / `has_app` (`:142`, `:147`) |
+| `desktop/` | Settings → Bar / Windows / Borders (`palette desktop`). Per tool: Palette writes the config only once you let it manage it (`manage` keeps your file as `desktop/backups/<tool>/original`; `release` restores it); every change backs up first (`KEEP` 5, `restore` goes back) and writes atomically. Settings in `desktop/<tool>.toml`. Reloads are skipped in fake homes | `mod.rs`: `Tool`, `status`, `get`, `set`, `set_keys`, `pairs`, `manage`, `release`, `backups`, `restore`. `macos.rs`: Dock and menu bar (`read`, `set`, `set_keys`). `prompt.rs`: Starship (`Prompt`, `Block`, `MODULES`, `OPTIONS`, `from_text` reads a format into blocks, `render` key by key, `preset`, `preview` + `ansi_spans`). `bar/`: `model.rs` (`Bar`, `Pill`, `Item`, what is allowed: `Bar::validate`): `Pill` (side `left` / `center` / `right`, `SIDES`), `Place` + `Bar::move_pill` / `find_pill` / `screen_order` (whole-pill moves for `palette desktop bar move` and the page's drag and ◀ ▶, via the app's `bar_move_pill`), `Bar::split_pill` / `merge_pill` / `duplicate_pill` (18, S7), a pill's own `colour` / `opacity` (S9) and an item's `hide_in_performance` (S11, applied in `render` while "Slower bar" is on), `edit.rs` (side names, a pill's colour, hide in Performance mode: the command line's changes), `presets.rs` (ready pills, whole layouts, looks: `PRESETS`, `add`, `LOOKS`, `with_look`), `saved.rs` (saved bars in `desktop/bars/<name>.toml`, `.in-use` names the one every write also updates via `follow`; `save_as`, `use_bar`, `rename`, `delete`; the schedule's `day_bar` / `night_bar`), `live.rs` (`values`: labels from `sketchybar --query`; `needs`: why an item can't work here; `have`), now playing (ROADMAP 20: the `nowplaying` item with `beats` / `width` / `scroll` / `action`, `beat.N` items, `beat_range`, `wants_beats` in `mod.rs`; scripts `nowplaying.sh` + `nowplaying.js`, the osascript feeder that writes `~/Library/Caches/palette/nowplaying.state`), `kinds.rs` (`KindId`, `KINDS`: the pill library, in the enum's order; a file's text becomes a `KindId` in `find_kind`, so an unknown kind loads and `validate` refuses it), `render.rs` (`SLOTS`: workspace slots spaces.sh fills; `render`: `RenderState` written step by step, one method per item family: sketchybarrc + scripts in `~/.config/palette/bar/`, plus `icons.sh` from `Bar::icons`: your app icons, read by `spaces.sh` and `front_app.sh` before the icon font's map; `icons.rs`: `set_icon`, `glyphs`, `open_apps`; `update_scripts` in `mod.rs` keeps the scripts at this version, ROADMAP 28), `import.rs` (`import` reads your sketchybarrc: `commands` per line, `Yours::apply` each), `recolour` + `recolour.rs` (a theme switch on a managed bar: a colour-only batch made from the sketchybarrc and item file on disk, then `--update`, instead of `--reload`), and the scripts (`spaces.sh`, `stats.sh` (network, disk, VPN; starts the feeder), `stats_feed.sh` (one long-running `macmon pipe` + awk for CPU, GPU, memory, temperatures, power; `stats.sh` does those itself without macmon), `widgets.sh` (its Battery part also starts one `notifyutil -w com.apple.system.lowpowermode` per bar, which triggers the `palette_power` event the Battery pill subscribes to: Low Power Mode has no SketchyBar event), `habits.sh`, `front_app.sh`). `windows.rs`: `Windows`, `Shortcut`, `COMMANDS`, key-by-key `render` with `toml_edit` (shortcuts too), `import`, `prepare`, `running_apps`. Bar fonts: `bar::font_warnings` asks `system/fonts.rs` (CoreText: `families`, `styles`). `borders.rs`: `Borders`, `render`, `import` |
+| `targets/mod.rs` | The `Target` type and the list of all 35 targets | `Target` (`src/targets/mod.rs:53`), `Group` (`:81`), `Output` (`:122`), `Note` (`:137`, `ok` / `info` / `fix`), `BASE` (`:171`), `ALL` (`:187`), `existing` / `has_program` / `has_app` (`:238`, `:247`, `:254`) |
 | `targets/<name>/` | One app each: a template, its wiring, reload and doctor | see section 6 |
-| `main.rs` | The CLI: clap subcommands and printing only | `Command` enum (`new --from-wallpaper`), `run`, `report` / `print_effects`, `init`, `bg` (`recolor --strength`, `generate --seed`, `get`, `library`), `catalog`, `schedule`, `tools`, `check`, `fav`, `recent` (1562 lines) |
+| `main.rs`, `cli/` | The CLI: clap arguments and printing only | `main.rs`: `run`, one line per command. `cli/args.rs`: the clap types; `switch.rs` (`list`, `set`, `undo`, `fav`, `pin`, `print_effects`), `looks.rs` (`glass`, `font`, `performance`, `ui`), `colours.rs` (`check`, `colours`), `desktop.rs`, `wallpapers.rs` (`bg`, `new`), `themes.rs` (`catalog`, `install`), `sync.rs` (`init`, `apps`, `doctor`, `export`, `schedule`, `tools`) |
 
 ### App (`app/`)
 
@@ -84,12 +88,16 @@ Both only call the library.
 | `app/src/main.rs` (~450 lines) | Tauri shell: shared state, `AppError` (message + `Problem` code for the page), plugins, the setup (`main`): single-instance guard, autostart, deep links, the schedule ticker |
 | `app/src/<area>.rs` | One module per window or Settings tab, each `use super::*;` with `pub(crate)` items: `themes` (switching, `announce`), `tray` (native menu, rebuilt on hover), `windows` (show/place, `window()` on demand, idle closing, hotkey, `palette://` links), `prefs` (Apps, General, Performance, glass, system), `catalog`, `wallpapers`, `library`, `setup`, `tools`, `sync`, `cli`, `colours`, `desktop`, `schedule`; `launches` (Mac: macOS's "app launched" notification → `palette::catch_up` for Orca/Rex, which take a theme only while running) |
 | `app/ui/picker.html`, `overlay.html`, `settings.html`, `toast.html` | The four windows. Plain HTML, no build step |
-| `app/ui/shared.js` | Loaded first by every window: `invoke` (failures become a `Problem` with `code`), theme list, toasts, helpers, hotkey recorder, `start(view)`, `chipRow` |
+| `app/ui/shared.js` | Loaded first by every window: `invoke` (failures become a `Problem` with `code`), theme list, toasts, helpers (`el`, `btnEl`, `settingRow`, `attempt`: run, and toast the error), hotkey recorder, `start(view)`, `chipRow` |
+| `app/ui/shared-logic.js` | Loaded before shared.js: its pure parts (key names for the hotkey, the words on the search chips), tested by node (`tests/ui/`) |
 | `app/ui/look.js` | Loaded before shared.js, no dependencies: `tinyDesktop` (a theme drawn as an SVG desktop from its colours: picker, quick switcher, My themes, Get themes, the sheet) and `findTheme` (the search rule). Embedded in the inspection sheet by `src/sheet.rs` |
 | `app/ui/picker.js`, `overlay.js` | The picker and the quick switcher, each with its own wiring |
-| `app/ui/settings.js` + `settings-*.js`, `welcome.js`, `schedule.js`, `desktop.js` | Settings: `settings.js` has the object (Apps, General, Move, CLI) and the page's wiring; each `settings-<tab>.js` adds its methods with `Object.assign(settings, …)` (colours, tools, themes, mine (My themes: ★ favourites, switch), wallpapers, setup). `settings-keys.js` loads last: the keyboard layer (numbers/letters for tabs, arrows, ⌘[ ⌘], / search, ? sheet, the bottom strip's keys); it wraps `settings.show` so a new tab starts with no row chosen |
+| `app/ui/settings.js` + `settings-*.js`, `welcome.js`, `schedule.js` | Settings: `settings.js` has the object (page switching, General, Move, CLI, the shared helpers `emptyState`, `errorCallout`, `skeletonRows`, `checkMark`) and the page's wiring; each `settings-<page>.js` adds its methods with `Object.assign(settings, …)`: apps (Apps: every app's rows carry `data-app`, so a change redraws only that app's rows, `redrawApp`, and focus comes back to the same control; Performance mode redraws the page), colours, tools, themes, mine (My themes: favourites, switch), wallpapers, setup. `settings-logic.js`: the pure parts, tested by node (`tests/ui/`, run by `tests/ui_logic.rs`): keys → pages, Find a setting's matching, app groups, the theme → kit seed, the window's text floor, the two-click confirm (`armed`), one delayed save per key (`keyedTimers`), the newest-reply guard (`latest`) and the one table of theme colour keys (`COLOURS`: name, Colours page group, place in the colour menus). `settings-theme.js`: the look (below). `settings-icons.js`: Lucide icons for `[data-icon]` spans (the kit's set plus a few). `settings-find.js`: Find a setting (a box in each page's header, hidden on pages with their own search; searches every page's rows, Where things are, every app). `settings-keys.js` loads last: the keyboard layer (numbers/letters for pages, arrows, ⌘[ ⌘], ⌘F find, / the page's search, ? sheet, the bottom strip); it wraps `settings.show` so a new page starts with no row chosen |
+| `app/ui/desktop.js` + `desktop-*.js` | Settings' desktop pages. `desktop.js`: the `desktop` object's shared part (loading, header, Apply, row builders). Each page adds its methods with `Object.assign(desktop, …)`: `desktop-borders.js`, `desktop-windows.js` (gaps, rules, shortcuts), `desktop-prompt.js`, `desktop-macos.js` (Dock & menu bar), and the Bar page in `desktop-bar.js` (the page, undo, moving pills, keyboard, look), `desktop-bar-saved.js` (app icons, saved bars), `desktop-bar-preview.js` (the preview, dragging and dropping), `desktop-bar-tray.js` and `desktop-bar-inspector.js` (the chosen item and pill; `ITEM_FIELDS`: each kind's rows). A method name may be defined once only, or the last file loaded wins (a node test checks). `desktop-logic.js`: their pure parts, tested by node: defaults set once on load, what a save marks as saved (what was sent), undo, moving and dropping items, fit messages, shortcuts, the prompt sign, the bar font's style fallback |
+| `app/ui/vendor/ui-kit/` | The ui-design-styles kit, copied unchanged (DECISIONS 2026-11-21): `derive.js` (seed colours → every token), `components.css` (controls, rows, sidebar, overlays), `icons.js` (Lucide, ISC licence inside). Settings only |
+| `app/ui/settings.css`, `settings-desktop.css`, `tokens.css` | Settings' own rules on the kit's tokens, no colour or size literals (`settings-desktop.css`: the Bar/Windows/Borders/Prompt parts, moved from style.css). `tokens.css` is generated (`node scripts/settings-tokens.mjs`): the fallback tokens for the first paint. `settings-theme.js` turns the active theme into tokens: the kit's `rex` colours with the `calm` layout; the theme's text kept unless it falls under 7:1 in this window (then lifted here only) |
 | `app/ui/toast.js` (53 lines) | The "Switched to X · Undo" toast: painted in the new theme's colours, hides itself after 5 s (paused on hover) |
-| `app/ui/style.css` | Shared styles, recoloured live in the active theme (`paintChrome`) |
+| `app/ui/style.css` | The picker's, quick switcher's and toast's styles, recoloured live in the active theme (`paintChrome`). Settings does not load it |
 | `app/tauri.conf.json` | The quick switcher window (the others are built in code), CSP, bundle (app + dmg), ad-hoc signing (`signingIdentity "-"`), `externalBin` |
 | `app/Info.plist` | Deliberately has no `LSUIElement` (see section 9) |
 | `app/sidecar.sh` | Builds the CLI and copies it to `app/binaries/palette-<triple>`, so the `.app` ships the CLI |
@@ -145,7 +153,7 @@ Everything Palette owns lives under `~/.config/palette/` (`Paths::root`).
 | `.lock` | `lock::exclusive` | One change at a time |
 | `wiring/` | `wiring::remember` | `init --remove` restores the exact old value of one-setting apps |
 | `backup/` | `wiring::back_up`, `sync::import` | Safety copy before any user file changes |
-| `settings.toml` | `settings::save` (CLI `hotkey`, `apps`, `bg default`, `obsidian`, `schedule`, `fav`; app Settings) | Plain TOML, editable by hand |
+| `settings.toml` | `settings::update` (CLI `hotkey`, `apps`, `bg default`, `obsidian`, `schedule`, `fav`; app Settings) | Plain TOML, editable by hand |
 | `wallpaper` | `effects::set_wallpaper` | Lets "keep the current wallpaper if it belongs to this theme", `bg next` and `bg again` (`effects::reapply_wallpaper`, a newly connected display) work |
 
 **Atomic swap.** `state::apply` (`src/state.rs:64`) works in three steps:
@@ -160,7 +168,7 @@ Everything Palette owns lives under `~/.config/palette/` (`Paths::root`).
 ## 4. Life of a theme switch
 
 `palette set tokyo-night`, a picker click and a `palette://next` link all end in
-`lib::switch_with_wallpaper` (`src/lib.rs:57`). It first takes the **switch lock**
+`lib::switch_with_wallpaper` (`src/lib.rs`). It first takes the **switch lock**
 (`lock::exclusive`, an `flock` on `.lock`), so two switches never interleave, then:
 
 1. **Load.** `theme::load` reads `themes/tokyo-night/colors.toml` if it exists, otherwise
@@ -220,7 +228,7 @@ re-render if `sketchybar.sh` changed, otherwise itself (two reloads at once scra
 
 ## 5. `init` and wiring
 
-`palette init` (`lib::init`, `src/lib.rs:204`) first calls `fill_missing_outputs`. This
+`palette init` (`lib::init`, `src/apps.rs`) first calls `fill_missing_outputs`. This
 renders any file the active generation lacks, for example `obsidian.css` after an
 upgrade. Then `wiring::run` wires every switched-on target, and finally the apps whose
 configs changed are reloaded.
@@ -247,7 +255,7 @@ before writing (`plan_write`).
 `backup/<timestamp>-<label>/`. Only the newest 5 backup folders are kept
 (`KEEP_BACKUPS`).
 
-**Per-app on/off** (`lib::set_app`, `src/lib.rs:290`):
+**Per-app on/off** (`lib::set_app`, `src/apps.rs`):
 - **Off:** `name = false` goes into `[apps]`. That one target is unwired (backed up,
   restored), and `shell.sh` is rewritten in place without that tool's variables
   (`state::replace_file`, so it isn't an undo step).
@@ -260,11 +268,12 @@ before writing (`plan_write`).
 ## 6. Targets
 
 Each target is a `const TARGET: Target` built from `..BASE` defaults
-(`src/targets/mod.rs:89`). Fields:
+(`src/targets/mod.rs:171`). Fields:
 
 | Field | Meaning |
 | --- | --- |
 | `name` | Used in CLI, settings and doctor |
+| `group` | Which heading Settings → Apps lists it under (`Group`: Desktop, Terminal, Editor, Cli, App) |
 | `output: Option<Output>` | `file` (name in `current/`), `template` (minijinja), `overridable` (may a theme ship its own copy? never for files that can run programs), `finish` (post-process) |
 | `wiring` | Import / Setting / Shell / Direct (section 5; Direct = nothing to wire, Palette applies it itself) |
 | `platforms` | `Both`, `Mac` or `Linux`: `targets::all()` leaves out the other system's targets |
@@ -479,7 +488,7 @@ decides the tray's left click (`set_show_menu_on_left_click` for the native menu
 | Get the tools | `tools_status`, `add_starter`, `remove_starter`, `copy_text`, `open_terminal`, `open_homebrew_site` |
 | Favourites and contrast | `set_favourite`, `recents`, `set_next_cycles`, `contrast_report` |
 | Colours tab | `colour_sheet`, `edit_colours` (set / reset / fix) |
-| Bar, Windows, Borders (`ui/desktop.js`; the Bar page in `ui/desktop-bar.js`) | `desktop_status`, `desktop_get`, `desktop_set`, `desktop_own` (manage / give back), `desktop_restore`, `bar_kinds`, `bar_move_pill`, `bar_presets`, `bar_add_preset`, `bar_look`, `bar_pill_action`, `bar_live`, `bar_saved`, `bar_save_as`, `bar_use`, `bar_rename_saved`, `bar_delete_saved`, `running_apps`, `font_families`, `font_styles`, `aerospace_commands`, `macos_get`, `macos_set` (Dock & menu bar tab), `prompt_meta`, `prompt_preview`, `prompt_presets`, `prompt_preset` (Prompt tab) |
+| Bar, Windows, Borders, Prompt, Dock & menu bar (`ui/desktop*.js`) | `desktop_status`, `desktop_get`, `desktop_set`, `desktop_own` (manage / give back), `desktop_restore`, `bar_kinds`, `bar_move_pill`, `bar_presets`, `bar_add_preset`, `bar_look`, `bar_pill_action`, `bar_live`, `bar_saved`, `bar_save_as`, `bar_use`, `bar_rename_saved`, `bar_delete_saved`, `running_apps`, `font_families`, `font_styles`, `aerospace_commands`, `macos_get`, `macos_set` (Dock & menu bar tab), `prompt_meta`, `prompt_preview`, `prompt_presets`, `prompt_preset` (Prompt tab) |
 | Setup tab | `setup_all` (init / init --remove), `check` (doctor), `verify` (what apps show) |
 | Move tab | `sync_prefs`, `export_dialog`, `import_dialog` (dry-run plan), `import_apply` |
 | General tab | `get_hotkey`, `set_hotkey`, `prefs`, `set_app_prefs` (windows, menu bar click), `set_dock`, `set_login`, `set_welcomed`, `set_obsidian_look`, `cli_status`, `install_cli` |
@@ -566,23 +575,25 @@ and file name, never by path.
 
 | File | Covers |
 | --- | --- |
-| `tests/cli.rs` | list / set / next, dry run, errors, generations |
+| `tests/cli.rs` | list / set / next, dry run, errors, generations, SketchyBar item, prev, hotkey, thumbnails |
 | `tests/linux.rs` | Linux target list, KDE/Noctalia/niri/GNOME/foot files for every bundled theme, one app list across desktops, doctor's system row, niri and foot includes |
-| `tests/phase2.rs` | `init` on a realistic SketchyBar + borders + Ghostty setup, byte-exact `--remove`, undo, wallpapers, safety rules |
+| `tests/init_undo.rs` | `init` on a realistic SketchyBar + borders + Ghostty setup, byte-exact `--remove`, undo, wallpapers, safety rules |
 | `tests/app_colours.rs` | Dispatch and EasyPlots colour files (valid, own files, not overridable) |
 | `tests/zed.rs` | Zed: init, glass off/blurred/clear re-points `theme`, strength only changes alpha, remove gives settings.json back byte for byte, a user's own palette.json is kept |
-| `tests/phase3.rs` | tmux, VSCodium, Neovim, btop, shell tools, doctor, refresh, backup pruning, starship merge |
-| `tests/phase4.rs` | SketchyBar item, prev, hotkey, thumbnails |
-| `tests/phase5.rs` | per-app on/off, shared files, shell.sh rewrite without undo step |
-| `tests/phase5b.rs` | Obsidian vaults, user snippets never overwritten, export / import between two fake Macs |
-| `tests/phase5c.rs` | installing from Omarchy-shaped folders: only data copied (configs, scripts, symlinks ignored), name clashes, update keeps your wallpapers, remove rules, alacritty conversion, offline catalogue |
+| `tests/wiring_tools.rs` | tmux, VSCodium, Neovim, btop, shell tools, doctor, refresh, backup pruning, starship merge |
+| `tests/app_choice.rs` | per-app on/off, shared files, shell.sh rewrite without undo step |
+| `tests/sync.rs` | export / import between two fake Macs |
+| `tests/install.rs` | installing from Omarchy-shaped folders: only data copied (configs, scripts, symlinks ignored), name clashes, update keeps your wallpapers, remove rules, alacritty conversion, offline catalogue |
 | `tests/wallpapers.rs` | default wallpaper, prev/next wrap, `set --wallpaper`, wallpaper off |
-| `tests/habit_tracker.rs`, `tests/chess_review.rs`, `tests/wezterm.rs`, `tests/obsidian_panes.rs` | the Habit Tracker and Chess Review colours files, WezTerm wiring, the Obsidian active-pane ring |
+| `tests/habit_tracker.rs`, `tests/chess_review.rs`, `tests/wezterm.rs`, `tests/obsidian.rs` | the Habit Tracker and Chess Review colours files, WezTerm wiring, Obsidian vaults (snippet never overwrites a user's own) and the active-pane ring |
 | `tests/schedule.rs` | day/night with fixed `PALETTE_NOW` and `PALETTE_UTC_OFFSET`, boundaries acted on once |
 | `tests/library.rs`, `tests/studio.rs` | the wallpaper library, downloads from local `file://` fixtures, recolour strengths and generated styles |
 | `tests/tools.rs` | tools status, starter configs only into an empty slot, removal to the Trash |
-| `tests/next_five.rs` | the switch lock, favourites and recents, the contrast report |
-| unit tests | in `colour.rs` (round trip, moods, families of all bundled themes), `render.rs`, `install.rs` (slugs, URLs, colour layouts), `catalog.rs`, `settings.rs`, `starship` (contrast guard), `system.rs`, `fetch.rs` (links, trees, caps, magic bytes), `schedule.rs` (sun times), `studio.rs` |
+| `tests/switching.rs` | the switch lock, favourites and recents |
+| `tests/readability.rs` | readability fixes at use time, the contrast report |
+| `tests/herdr_micro_rex.rs` | herdr, Herdr, micro and Rex: one value each, byte-exact `--remove` |
+| `tests/ui_logic.rs` | runs Settings' JavaScript tests (`node --test tests/ui/`); skipped without node |
+| unit tests | in `colour.rs` (round trip, moods, families of all bundled themes), `render.rs`, `install.rs` (slugs, URLs, colour layouts), `catalog.rs`, `settings/`, `starship` (contrast guard), `system.rs`, `fetch.rs` (links, trees, caps, magic bytes), `schedule.rs` (sun times), `studio.rs` |
 
 - **UI checks:** no automated UI tests in the repo. Screens are checked by copying
   `app/ui` into a scratch folder with a mock `window.__TAURI__` (canned command
@@ -617,6 +628,21 @@ and file name, never by path.
   the page doesn't show stays as you wrote it. The bar runs only Palette's own pill scripts
   (compiled in) or a script path you entered; the weather pill, if you add it, calls
   Open-Meteo (place looked up once, cached in `~/.config/palette/cache/weather-place`).
+- **The Bluetooth item** (`desktop/bar/bluetooth.sh`): `read` lists the connected devices
+  from `pmset -g accps` and `system_profiler` (types, through `jq`), lowest battery first;
+  `draw` sets the item from the first line, hidden when there is none, every 60 s and after
+  sleep. Bar options: `look` `level` (a line under the icon and number: the item's own
+  3 pt background, showing a picture of the track and its fill), `ring` or `shape`, and
+  `percent`. `rings.js` (`osascript`) draws all three: the ring's diameter and the shape's
+  height are `round(icon_size × 1.2)` points, the line's width is the script's estimate of
+  icon plus number. Cached by look, type (not the line), 5 % step, colours and size in
+  `~/Library/Caches/palette/bluetooth/` (the newest 100). Device names
+  are only ever data. Nothing calls IOBluetooth, so macOS asks for no permission.
+  Unless you set a click of your own (or `none`), a click toggles the item's popup and
+  `mouse.exited.global` closes it: eight fixed `bluetooth.row.N` sliders (the one item type
+  that holds a name, a level bar and a number on one popup line), filled by the same `draw`
+  in the same `--set` batch, spare ones hidden, the eighth counting the rest ("+N more"),
+  then `bluetooth.settings`.
 - **Performance mode** (`palette performance`, `Settings::performance`): applied while
   rendering (`Settings::glass`, `zed_glass_now`, the bar's and borders' `render`), never
   saved into the looks themselves; turning it on or off re-renders the theme and rewrites a

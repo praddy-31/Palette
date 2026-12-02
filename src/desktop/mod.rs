@@ -23,6 +23,7 @@ use anyhow::{Context, Result, bail};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
+use crate::atomic;
 use crate::paths::Paths;
 use crate::system::Outcome;
 
@@ -203,7 +204,22 @@ pub fn manage(paths: &Paths, tool: Tool) -> Result<Applied> {
     }
     let original = backups_dir(paths, tool).join(ORIGINAL);
     if !original.exists() {
-        copy_files(paths, tool, &original)?;
+        // Copied aside and renamed, so a copy that fails half-way never looks like "your
+        // files as they were": giving back would treat the missing ones as new and bin them.
+        let partial = backups_dir(paths, tool).with_extension("partial");
+        if partial.exists() {
+            fs::remove_dir_all(&partial)
+                .with_context(|| format!("removing {}", partial.display()))?;
+        }
+        let done = copy_files(paths, tool, &partial).and_then(|()| {
+            fs::create_dir_all(backups_dir(paths, tool))?;
+            fs::rename(&partial, &original)
+                .with_context(|| format!("saving {}", original.display()))
+        });
+        if done.is_err() {
+            let _ = fs::remove_dir_all(&partial);
+        }
+        done?;
     }
     let (value, warnings) = match tool {
         Tool::Bar => {
@@ -270,6 +286,20 @@ pub fn bar_reach(paths: &Paths) -> Option<i64> {
     (b.position == "top").then(|| i64::from(b.y_offset.max(0)) + i64::from(b.height))
 }
 
+/// `KEY=VALUE` as typed, split at the first `=`; `form` is how to write it, for the error.
+fn pair<'a>(text: &'a str, form: &str) -> Result<(&'a str, &'a str)> {
+    text.split_once('=')
+        .with_context(|| format!("`{text}`: write it as {form}"))
+}
+
+/// Several [`pair`]s, trimmed.
+pub fn pairs(texts: &[String], form: &str) -> Result<Vec<(String, String)>> {
+    texts
+        .iter()
+        .map(|t| pair(t, form).map(|(k, v)| (k.trim().to_string(), v.trim().to_string())))
+        .collect()
+}
+
 /// Settings that may be left out (off), so a saved file doesn't list them until they're set:
 /// `set` still knows them, and `off` (or `none`) takes one out again.
 const OPTIONAL: &[(Tool, &str)] = &[(Tool::Windows, "gaps.outer_top_other")];
@@ -277,7 +307,14 @@ const OPTIONAL: &[(Tool, &str)] = &[(Tool::Windows, "gaps.outer_top_other")];
 /// Change single settings by dotted key (`pill.height=28`), for the CLI.
 /// The value is read as TOML (`28`, `true`, `"text"`), else as text.
 /// `palette desktop bar set` keys that set an option of every item of one kind.
-const ITEM_KEYS: [(&str, &str); 2] = [("gpu", "gpu"), ("disk_at", "disk")];
+const ITEM_KEYS: [(&str, &str); 6] = [
+    ("gpu", "gpu"),
+    ("disk_at", "disk"),
+    ("width", "nowplaying"),
+    ("beats", "nowplaying"),
+    ("look", "bluetooth"),
+    ("percent", "bluetooth"),
+];
 
 pub fn set_keys(paths: &Paths, tool: Tool, pairs: &[(String, String)]) -> Result<Applied> {
     let mut value = get(paths, tool)?;
@@ -414,13 +451,13 @@ fn write_files(
         None
     };
     let model = model_path(paths, tool);
-    write_atomic(&model, &text, false)?;
+    atomic::write(&model, &text)?;
     if tool == Tool::Bar {
         bar::saved::follow(paths, &text)?;
     }
     let mut written = Vec::new();
     for f in &files {
-        write_atomic(&f.path, &f.text, f.executable)?;
+        atomic::write_as(&f.path, &f.text, f.executable)?;
         written.push(f.path.clone());
     }
     ensure_colours(paths, tool)?;
@@ -480,14 +517,20 @@ pub fn release(paths: &Paths, tool: Tool) -> Result<Applied> {
         bail!("Palette doesn't manage {}", tool.app());
     }
     let original = backups_dir(paths, tool).join(ORIGINAL);
+    if !original.is_dir() {
+        bail!(
+            "{} has no saved copy of your files from before Palette (looked in {}), so nothing can be given back safely",
+            tool.app(),
+            original.display()
+        );
+    }
     let backup = backup(paths, tool)?;
     let mut written = Vec::new();
     for path in tool.files(paths) {
         let saved = original.join(rel(paths, &path));
         if saved.is_file() {
             let text = fs::read_to_string(&saved)?;
-            let exec = is_executable(&saved);
-            write_atomic(&path, &text, exec)?;
+            atomic::restore(&path, &text, atomic::mode_of(&saved)?)?;
             written.push(path);
         } else if path.exists() {
             crate::install::move_to_trash(paths, &path)?;
@@ -515,7 +558,7 @@ pub fn prompt_preset(paths: &Paths, name: &str) -> Result<Applied> {
         manage(paths, Tool::Prompt)?;
     }
     backup(paths, Tool::Prompt)?;
-    write_atomic(&prompt::config_file(paths), &text, false)?;
+    atomic::write(&prompt::config_file(paths), &text)?;
     let mut applied = write_and_reload(paths, Tool::Prompt, to_value(&model)?, false)?;
     warnings.append(&mut applied.warnings);
     applied.warnings = warnings;
@@ -555,21 +598,21 @@ pub fn restore(paths: &Paths, tool: Tool, which: &str) -> Result<Applied> {
     for path in tool.files(paths) {
         let saved = from.join(rel(paths, &path));
         if saved.is_file() {
-            saved_files.push((path, fs::read_to_string(&saved)?, is_executable(&saved)));
+            saved_files.push((path, fs::read_to_string(&saved)?, atomic::mode_of(&saved)?));
         }
     }
     let backup = backup(paths, tool)?;
     let mut written = Vec::new();
-    for (path, text, exec) in saved_files {
-        write_atomic(&path, &text, exec)?;
+    for (path, text, mode) in saved_files {
+        atomic::restore(&path, &text, mode)?;
         written.push(path);
     }
-    write_atomic(&model_path(paths, tool), &settings, false)?;
+    atomic::write(&model_path(paths, tool), &settings)?;
     // Scripts the bar runs come with Palette: the current ones fit any rc.
     if tool == Tool::Bar {
         let m: bar::Bar = load(paths, tool)?;
         for f in bar::render(paths, &m)?.into_iter().skip(1) {
-            write_atomic(&f.path, &f.text, f.executable)?;
+            atomic::write_as(&f.path, &f.text, f.executable)?;
         }
     }
     Ok(Applied {
@@ -652,27 +695,6 @@ fn rel(paths: &Paths, path: &Path) -> PathBuf {
         .unwrap_or_else(|_| path.strip_prefix("/").unwrap_or(path).to_path_buf())
 }
 
-fn is_executable(path: &Path) -> bool {
-    use std::os::unix::fs::PermissionsExt;
-    fs::metadata(path).is_ok_and(|m| m.permissions().mode() & 0o111 != 0)
-}
-
-/// Write via a temp file and rename. A symlinked config (dotfiles managers)
-/// is written through, keeping the link.
-pub(crate) fn write_atomic(path: &Path, text: &str, executable: bool) -> Result<()> {
-    use std::os::unix::fs::PermissionsExt;
-    let real = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
-    if let Some(dir) = real.parent() {
-        fs::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))?;
-    }
-    let name = real.file_name().unwrap_or_default().to_string_lossy();
-    let tmp = real.with_file_name(format!(".{name}.palette-tmp"));
-    fs::write(&tmp, text).with_context(|| format!("writing {}", tmp.display()))?;
-    let mode = if executable { 0o755 } else { 0o644 };
-    fs::set_permissions(&tmp, fs::Permissions::from_mode(mode))?;
-    fs::rename(&tmp, &real).with_context(|| format!("saving {}", real.display()))
-}
-
 /// Single quotes for the shell: `it's` → `'it'\''s'`.
 pub(crate) fn sh_quote(s: &str) -> String {
     format!("'{}'", s.replace('\'', r"'\''"))
@@ -681,6 +703,41 @@ pub(crate) fn sh_quote(s: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn prompt_home() -> (tempfile::TempDir, Paths, PathBuf) {
+        let home = tempfile::tempdir().unwrap();
+        let paths = Paths::fake_home(home.path());
+        let config = prompt::config_file(&paths);
+        fs::create_dir_all(config.parent().unwrap()).unwrap();
+        fs::write(&config, "add_newline = true\n").unwrap();
+        (home, paths, config)
+    }
+
+    #[test]
+    fn a_failed_copy_of_your_files_leaves_no_original_and_the_next_try_starts_clean() {
+        use std::os::unix::fs::PermissionsExt;
+        let (_h, paths, config) = prompt_home();
+        fs::set_permissions(&config, fs::Permissions::from_mode(0o000)).unwrap();
+        assert!(manage(&paths, Tool::Prompt).is_err());
+        assert!(!backups_dir(&paths, Tool::Prompt).join(ORIGINAL).exists());
+        assert!(!is_managed(&paths, Tool::Prompt));
+        fs::set_permissions(&config, fs::Permissions::from_mode(0o644)).unwrap();
+        manage(&paths, Tool::Prompt).unwrap();
+        let saved = backups_dir(&paths, Tool::Prompt).join(ORIGINAL);
+        assert!(saved.join(rel(&paths, &config)).is_file());
+        assert!(backups(&paths, Tool::Prompt).is_empty());
+    }
+
+    #[test]
+    fn giving_back_without_the_original_stops_and_trashes_nothing() {
+        let (_h, paths, config) = prompt_home();
+        let model = model_path(&paths, Tool::Prompt);
+        fs::create_dir_all(model.parent().unwrap()).unwrap();
+        fs::write(&model, "").unwrap();
+        assert!(release(&paths, Tool::Prompt).is_err());
+        assert!(config.is_file(), "your file was moved away");
+        assert!(model.is_file());
+    }
 
     #[test]
     fn quoting() {

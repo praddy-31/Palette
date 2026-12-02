@@ -23,7 +23,7 @@ const welcome = {
   },
 
   async finish() {
-    try { await invoke("set_welcomed", { done: true }); } catch (e) { toast(String(e), true); }
+    await attempt(() => invoke("set_welcomed", { done: true }));
     this.step = 0;
     settings.show("apps");
   },
@@ -56,7 +56,7 @@ const welcome = {
         class: `mini${t.current ? " current" : ""}`, title: t.name,
         onclick: async () => {
           toast(`Applying ${t.name}…`);
-          try { report(await invoke("apply", { name: t.name })); } catch (e) { toast(String(e), true); }
+          await attempt(async () => { report(await invoke("apply", { name: t.name })); });
           this.render();
         },
       }, im, el("div", { class: "nm" }, t.name));
@@ -84,11 +84,11 @@ const welcome = {
     btn.onclick = async () => {
       btn.disabled = true;
       btn.textContent = "Setting up…";
-      try {
+      await attempt(async () => {
         const r = await invoke("setup_all", { remove: false });
         const manual = r.lines.filter((l) => l.what.startsWith("needs you"));
         toast(manual.length ? manual.map((l) => `${l.app}: ${l.what}`).join(" · ") : "Done; originals backed up", manual.length > 0);
-      } catch (e) { toast(String(e), true); }
+      });
       this.render();
     };
     return [
@@ -106,10 +106,10 @@ const welcome = {
     const n = w?.images.length ?? 0;
     const add = el("button", { class: "btn" }, "Add images…");
     add.onclick = async () => {
-      try {
+      await attempt(async () => {
         const k = await invoke("add_wallpapers", { theme: w.theme });
         if (k) toast(`Added ${k} to ${w.theme}`);
-      } catch (e) { toast(String(e), true); }
+      });
       this.render();
     };
     return [
@@ -130,7 +130,7 @@ const welcome = {
     const login = el("input", { type: "checkbox", class: "switch" });
     login.checked = p.login;
     login.onchange = async () => {
-      try { login.checked = await invoke("set_login", { on: login.checked }); } catch (e) { toast(String(e), true); }
+      await attempt(async () => { login.checked = await invoke("set_login", { on: login.checked }); });
     };
     return [
       el("h1", {}, "You're set"),

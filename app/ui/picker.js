@@ -31,7 +31,7 @@ const picker = {
     $("#now").textContent = cur ? cur.name : "no theme yet";
     const grid = $("#grid");
     grid.replaceChildren();
-    // Pinned apps (ROADMAP 24): shown here, changed in Settings → Apps (a click opens it).
+    // Pinned apps: shown here, changed in Settings → Apps (a click opens it).
     const pins = this.pins.filter((p) => !p.missing);
     if (!q && pins.length) {
       grid.append(el("div", { class: "pins" }, ...pins.map((p) => el("button", {
@@ -64,7 +64,7 @@ const picker = {
 
   /** One theme card: the theme as a tiny desktop, ★ toggle, name and badges. */
   card(t) {
-    // 12a: the theme drawn as a tiny desktop over its wallpaper (when it has one).
+    // The theme drawn as a tiny desktop over its wallpaper (when it has one).
     const box = el("div", { class: "thumb" });
     if (!t.invalid) {
       const desk = tinyDesktop(t);
@@ -103,12 +103,12 @@ const picker = {
   },
 
   async favourite(t) {
-    try {
+    await attempt(async () => {
       const favs = await invoke("set_favourite", { name: t.name, on: !t.favourite });
       for (const x of themes) x.favourite = favs.includes(x.name);
       if (!t.favourite) toast(`${t.name} isn't a favourite any more`);
       else toast(`★ ${t.name}: in Favourites (${favs.length}/10)`);
-    } catch (e) { toast(String(e), true); }
+    });
     this.render();
   },
 
@@ -151,27 +151,25 @@ const picker = {
   },
 
   async starWall(theme, img) {
-    try {
+    await attempt(async () => {
       await invoke("set_default_wallpaper", { theme, name: img.default ? null : img.name });
       toast(img.default ? `${theme} starts with its first wallpaper again` : `★ ${theme} now starts with ${img.name}`);
-    } catch (e) { toast(String(e), true); }
+    });
     this.renderWall();
   },
 
   async stepWall(by) {
-    try {
+    await attempt(async () => {
       const problems = await invoke("step_wallpaper", { by });
       if (problems.length) toast(problems.join(" · "), true);
-    } catch (e) { toast(String(e), true); }
+    });
     this.renderWall();
   },
 
   async step(how) {
-    try {
+    await attempt(async () => {
       await invoke("step", { how }); // the "switched" event shows the toast
-    } catch (e) {
-      toast(String(e), true);
-    }
+    });
     await load();
     this.recent = await invoke("recents").catch(() => []);
     this.render();

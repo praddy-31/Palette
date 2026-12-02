@@ -26,6 +26,7 @@ use crate::wiring::{Setting, Wiring};
 
 pub const TARGET: Target = Target {
     name: "zed",
+    group: super::Group::Editor,
     output: Some(Output {
         file: "zed.json",
         template: include_str!("template.json"),
@@ -114,8 +115,8 @@ fn theme_file(paths: &Paths) -> PathBuf {
     dir(paths).join("themes/palette.json")
 }
 
-/// A theme file Palette wrote (or the earlier `port_palette_to_zed.py`
-/// stopgap, which used the same name and author), so safe to replace.
+/// A theme file Palette wrote (or an earlier stopgap script that used the same
+/// name and author), so safe to replace.
 fn is_ours(text: &str) -> bool {
     text.contains("\"name\": \"Palette\"") && text.contains("\"author\": \"Palette")
 }
@@ -135,11 +136,7 @@ fn install(paths: &Paths) -> Result<(), String> {
             file.display()
         ));
     }
-    let folder = file.parent().ok_or("no themes folder")?;
-    fs::create_dir_all(folder).map_err(|e| e.to_string())?;
-    let temp = folder.join(".palette.json.partial");
-    fs::write(&temp, theme).map_err(|e| e.to_string())?;
-    fs::rename(&temp, &file).map_err(|e| e.to_string())
+    crate::atomic::write(&file, theme).map_err(|e| format!("{e:#}"))
 }
 
 /// Before `theme` is set: put the theme file in place. After it is restored
@@ -147,10 +144,17 @@ fn install(paths: &Paths) -> Result<(), String> {
 fn prepare(paths: &Paths, remove: bool) -> Result<String, String> {
     let file = theme_file(paths);
     if remove {
-        if fs::read_to_string(&file).is_ok_and(|t| is_ours(&t)) {
-            fs::remove_file(&file).map_err(|e| e.to_string())?;
-        }
-        return Ok("removed themes/palette.json".into());
+        return match fs::read_to_string(&file) {
+            Ok(t) if is_ours(&t) => {
+                fs::remove_file(&file).map_err(|e| e.to_string())?;
+                Ok("removed themes/palette.json".into())
+            }
+            Ok(_) => Ok("left your own themes/palette.json".into()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                Ok("no themes/palette.json to remove".into())
+            }
+            Err(e) => Err(format!("reading {}: {e}", file.display())),
+        };
     }
     install(paths)?;
     Ok("copied Palette's theme to themes/palette.json".into())
@@ -205,6 +209,21 @@ fn write(text: &str, value: Option<&str>) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn removing_says_what_it_did_with_the_theme_file() {
+        let home = tempfile::tempdir().unwrap();
+        let paths = Paths::fake_home(home.path());
+        let file = theme_file(&paths);
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(&file, "{\"name\": \"mine\"}").unwrap();
+        let said = prepare(&paths, true).unwrap();
+        assert!(said.contains("left your own"), "{said}");
+        assert!(file.is_file());
+        fs::write(&file, "{\"name\": \"Palette\", \"author\": \"Palette\"}").unwrap();
+        assert!(prepare(&paths, true).unwrap().starts_with("removed"));
+        assert!(!file.exists());
+    }
 
     const SETTINGS: &str = r#"{
     // Theme ---------- (a "theme": in a comment)

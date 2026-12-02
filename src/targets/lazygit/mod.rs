@@ -5,6 +5,7 @@ use crate::wiring::Wiring;
 
 pub const TARGET: Target = Target {
     name: "lazygit",
+    group: super::Group::Cli,
     output: Some(Output {
         file: "lazygit.yml",
         template: include_str!("template.yml"),

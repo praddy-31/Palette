@@ -34,7 +34,7 @@ pub struct SyncConfig {
     pub configs: Vec<String>,
     pub wallpapers: bool,
     /// The wallpaper library (`~/.config/palette/wallpapers/`), off by default: it can be
-    /// large, and it's pictures you collected rather than a setup (ROADMAP 13a).
+    /// large, and it's pictures you collected rather than a setup.
     pub library: bool,
 }
 
@@ -64,7 +64,7 @@ pub fn default_configs(paths: &Paths) -> Vec<String> {
         config.join("starship.toml"),
         home.join("Library/Application Support/VSCodium/User/settings.json"),
         home.join("Library/Application Support/VSCodium/User/keybindings.json"),
-        // Since 25a (2026-11-16): the apps added after the first export list.
+        // The apps added after the first export list.
         config.join("wezterm"),
         home.join(".wezterm.lua"),
         config.join("zed/settings.json"),
@@ -148,11 +148,8 @@ fn save(paths: &Paths, config: &SyncConfig) -> Result<()> {
     text.push_str(&format!("wallpapers = {}\n", config.wallpapers));
     text.push_str("\n# Your wallpaper library, ~/.config/palette/wallpapers (can be large)\n");
     text.push_str(&format!("library = {}\n", config.library));
-    fs::create_dir_all(paths.root())?;
-    fs::write(sync_file(paths), text).context("writing sync.toml")
+    crate::atomic::write(&sync_file(paths), text)
 }
-
-// ---------------------------------------------------------------- copying
 
 #[derive(Debug, Default)]
 pub struct Copied {
@@ -161,7 +158,7 @@ pub struct Copied {
 }
 
 /// Finder's `.DS_Store` and backups (`x.bak`, `x.bak-habits`, `x.bak-2026-10-31`) belong to
-/// this Mac: an export leaves them out (owner, 2026-11-16).
+/// this Mac: an export leaves them out.
 fn is_clutter(rel: &Path) -> bool {
     let Some(name) = rel.file_name().and_then(|n| n.to_str()) else {
         return false;
@@ -236,8 +233,6 @@ fn is_plain_relative(p: &Path) -> bool {
     p.components().all(|c| matches!(c, Component::Normal(_)))
 }
 
-// ---------------------------------------------------------------- export
-
 #[derive(Debug)]
 pub struct ExportReport {
     pub dir: PathBuf,
@@ -305,7 +300,7 @@ pub fn export(paths: &Paths, dir: &Path, options: &ExportOptions) -> Result<Expo
     for &name in names {
         let src = root.join(name);
         if fs::symlink_metadata(&src).is_ok() {
-            // Saved bars travel (18c), but not which one is in use: the other Mac keeps its
+            // Saved bars travel, but not which one is in use: the other Mac keeps its
             // own bar until you pick one there (else its next Apply would overwrite it).
             let skip = |rel: &Path| {
                 (!wallpapers && rel.components().any(|c| c.as_os_str() == "backgrounds"))
@@ -384,8 +379,6 @@ Anything the import replaces is backed up to ~/.config/palette/backup/ first.
 Nothing in this folder is ever run; it's copied as files.
 ";
 
-// ---------------------------------------------------------------- import
-
 #[derive(Debug, Default)]
 pub struct ImportReport {
     /// Paths (relative to home) that will be / were written.
@@ -425,7 +418,6 @@ pub fn import(paths: &Paths, dir: &Path, dry_run: bool) -> Result<ImportReport> 
         .map(String::from);
     let new_home = paths.home().to_string_lossy().to_string();
 
-    // Plan: every file, its destination, and whether it exists already.
     let mut plan: Vec<(PathBuf, PathBuf)> = Vec::new(); // (source, destination)
     let palette_src = dir.join("palette");
     if palette_src.is_dir() {
@@ -460,7 +452,6 @@ pub fn import(paths: &Paths, dir: &Path, dry_run: bool) -> Result<ImportReport> 
         return Ok(report);
     }
 
-    // Back up what will be replaced, then copy.
     if !report.replaced.is_empty() {
         let backup = wiring::new_backup_dir(paths, "import");
         let mut copied = Copied::default();
@@ -479,7 +470,7 @@ pub fn import(paths: &Paths, dir: &Path, dry_run: bool) -> Result<ImportReport> 
             if let Ok(text) = fs::read_to_string(dst)
                 && text.contains(&old_home)
             {
-                fs::write(dst, text.replace(&old_home, &new_home))?;
+                crate::atomic::write(dst, text.replace(&old_home, &new_home))?;
                 report.relocated.push(rel_to_home(dst));
             }
         } else if relocate
@@ -491,7 +482,7 @@ pub fn import(paths: &Paths, dir: &Path, dry_run: bool) -> Result<ImportReport> 
             report.relocated.push(rel_to_home(dst));
         }
     }
-    wiring::remove_old_backups(paths)?;
+    let _ = wiring::remove_old_backups(paths);
     Ok(report)
 }
 

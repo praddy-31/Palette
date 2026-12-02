@@ -70,7 +70,7 @@ pub struct Schedule {
     pub day_at: u16,
     pub night_at: u16,
     /// Saved bars (`palette desktop bar saved`) for the day and the night, at the same times as
-    /// the themes; empty: the bar stays as it is (ROADMAP 18, S10).
+    /// the themes; empty: the bar stays as it is.
     pub day_bar: String,
     pub night_bar: String,
 }
@@ -124,8 +124,6 @@ impl Schedule {
         ))
     }
 }
-
-// ---------------------------------------------------------------- settings.toml
 
 /// Read the `[schedule]` table. Anything missing or malformed falls back to
 /// the default, so a hand-edited file never stops Palette from starting.
@@ -209,8 +207,6 @@ pub fn fmt_hm(minutes: u16) -> String {
     format!("{:02}:{:02}", minutes / 60, minutes % 60)
 }
 
-// ---------------------------------------------------------------- cities
-
 fn fold(s: &str) -> String {
     s.trim().to_lowercase()
 }
@@ -284,8 +280,6 @@ pub fn suggest_city() -> Option<&'static City> {
     city_for_zone(&system::time_zone_name()?)
 }
 
-// ---------------------------------------------------------------- calendar maths
-
 /// Days since 1970-01-01 for a civil date (Howard Hinnant's algorithm).
 pub fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
     let y = if m <= 2 { y - 1 } else { y };
@@ -308,8 +302,6 @@ pub fn civil_from_days(z: i64) -> (i64, i64, i64) {
     let m = if mp < 10 { mp + 3 } else { mp - 9 };
     (yoe + era * 400 + i64::from(m <= 2), m, d)
 }
-
-// ---------------------------------------------------------------- the sun (NOAA)
 
 /// Solar zenith at sunrise/sunset: 90 degrees plus 50 arc-minutes for the
 /// Sun's radius and atmospheric refraction.
@@ -394,8 +386,6 @@ pub fn sun_day(lat: f64, lon: f64, days: i64) -> SunDay {
         (Err(state), _) | (_, Err(state)) => state,
     }
 }
-
-// ---------------------------------------------------------------- what's on now
 
 /// Minutes east of UTC at a moment (so daylight saving is followed).
 pub type Offset<'a> = &'a dyn Fn(i64) -> i32;
@@ -500,8 +490,6 @@ pub fn evaluate(s: &Schedule, now: i64, offset: Offset) -> Result<Now> {
     })
 }
 
-// ---------------------------------------------------------------- the real clock
-
 /// The moment to use: `PALETTE_NOW` if set (tests), else the system clock.
 pub fn now_unix() -> i64 {
     std::env::var("PALETTE_NOW")
@@ -589,8 +577,6 @@ pub fn which_now(paths: &Paths) -> Result<Status> {
     })
 }
 
-// ---------------------------------------------------------------- applying
-
 fn state_file(paths: &Paths) -> std::path::PathBuf {
     paths.root().join("schedule.state")
 }
@@ -604,8 +590,7 @@ fn last_boundary(paths: &Paths) -> Option<i64> {
 }
 
 fn remember_boundary(paths: &Paths, boundary: i64) -> Result<()> {
-    fs::create_dir_all(paths.root())?;
-    fs::write(state_file(paths), format!("{boundary}\n")).context("saving schedule state")
+    crate::atomic::write(&state_file(paths), format!("{boundary}\n"))
 }
 
 fn forget_boundary(paths: &Paths) {
@@ -696,17 +681,14 @@ pub fn apply_now(paths: &Paths) -> Result<Applied> {
     })
 }
 
-/// The day or night bar (S10): switched once per boundary, like the theme; `wanted` empty
+/// The day or night bar: switched once per boundary, like the theme; `wanted` empty
 /// leaves the bar alone. Returns the bar switched to.
 fn apply_bar(paths: &Paths, wanted: &str, boundary: i64) -> Result<Option<String>> {
     use crate::desktop::bar::saved;
     if wanted.is_empty() {
         return Ok(None);
     }
-    let remember = || {
-        fs::create_dir_all(paths.root())?;
-        fs::write(bar_state_file(paths), format!("{boundary}\n")).context("saving schedule state")
-    };
+    let remember = || crate::atomic::write(&bar_state_file(paths), format!("{boundary}\n"));
     if saved::in_use(paths).is_some_and(|n| n.eq_ignore_ascii_case(wanted)) {
         remember()?;
         return Ok(None);
@@ -721,8 +703,6 @@ fn apply_bar(paths: &Paths, wanted: &str, boundary: i64) -> Result<Option<String
     remember()?;
     Ok(Some(wanted.to_string()))
 }
-
-// ---------------------------------------------------------------- changing it
 
 /// Check a schedule can run: both themes exist, and the place or times are good.
 pub fn validate(paths: &Paths, s: &Schedule) -> Result<()> {
@@ -759,11 +739,12 @@ pub fn save(paths: &Paths, new: Schedule) -> Result<Applied> {
     if new.on {
         validate(paths, &new)?;
     }
-    let mut all = settings::load(paths)?;
-    let before = all.schedule.location().ok();
-    all.schedule = new;
-    settings::save(paths, &all)?;
-    weather_follows(paths, before, all.schedule.location().ok())?;
+    let (before, after) = settings::update(paths, |all| {
+        let before = all.schedule.location().ok();
+        all.schedule = new;
+        Ok((before, all.schedule.location().ok()))
+    })?;
+    weather_follows(paths, before, after)?;
     forget_boundary(paths);
     apply_now(paths)
 }
@@ -852,9 +833,10 @@ pub fn enable(paths: &Paths, u: Update) -> Result<Applied> {
 
 /// `palette schedule off`: stop switching (the choices are kept).
 pub fn disable(paths: &Paths) -> Result<()> {
-    let mut all = settings::load(paths)?;
-    all.schedule.on = false;
-    settings::save(paths, &all)?;
+    settings::update(paths, |all| {
+        all.schedule.on = false;
+        Ok(())
+    })?;
     forget_boundary(paths);
     Ok(())
 }
@@ -1169,9 +1151,11 @@ mod tests {
             day_bar: "Work".into(),
             night_bar: String::new(),
         };
-        let mut all = settings::load(&paths).unwrap();
-        all.schedule = s.clone();
-        settings::save(&paths, &all).unwrap();
+        settings::update(&paths, |all| {
+            all.schedule = s.clone();
+            Ok(())
+        })
+        .unwrap();
         assert_eq!(settings::load(&paths).unwrap().schedule, s);
         // Other settings survive and the file stays valid TOML.
         let text = fs::read_to_string(paths.root().join("settings.toml")).unwrap();

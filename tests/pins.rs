@@ -1,4 +1,4 @@
-//! Pin a theme to one app (ROADMAP 24): the app keeps its theme through switches, Undo
+//! Pin a theme to one app: the app keeps its theme through switches, Undo
 //! and removal of other themes; light/dark stays the main theme's.
 
 mod common;

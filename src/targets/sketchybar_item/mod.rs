@@ -2,21 +2,23 @@
 //! the picker, scroll to change theme. Talks to the app through `palette://`
 //! links, so the bar never needs to know where the CLI is installed.
 
-use std::path::PathBuf;
-
 use super::{BASE, Output, Target};
-use crate::paths::Paths;
 use crate::wiring::{self, Import, Wiring};
 
 pub const TARGET: Target = Target {
     name: "sketchybar-item",
+    group: super::Group::Desktop,
     output: Some(Output {
         file: "sketchybar-item.sh",
         template: include_str!("template.sh"),
         overridable: false,
         finish: None,
     }),
-    wiring: Wiring::Import(Import::new(configs, wiring::source_line, before_update)),
+    wiring: Wiring::Import(Import::new(
+        |paths| super::existing(paths.config_home().join("sketchybar/sketchybarrc")),
+        wiring::source_line,
+        before_update,
+    )),
     installed: |_| super::has_program("sketchybar"),
     // The same bar reload as the `sketchybar` target: needed when only the
     // item changed (adding it with `init`). Runs once per switch either way.
@@ -26,11 +28,6 @@ pub const TARGET: Target = Target {
 };
 
 /// Only sketchybarrc: plugins run often, and must not add items.
-fn configs(paths: &Paths) -> Vec<PathBuf> {
-    let rc = paths.config_home().join("sketchybar/sketchybarrc");
-    if rc.is_file() { vec![rc] } else { Vec::new() }
-}
-
 /// Just before the final `sketchybar --update`, so the item is drawn with
 /// the rest; at the end if there is none. Right-hand items are added right
 /// to left, so this lands left of the user's last right-hand item.

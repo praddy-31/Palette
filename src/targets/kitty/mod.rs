@@ -1,4 +1,4 @@
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use super::{BASE, Output, Target};
 use crate::paths::Paths;
@@ -7,26 +7,22 @@ use crate::wiring::{self, Import, Wiring};
 
 pub const TARGET: Target = Target {
     name: "kitty",
+    group: super::Group::Terminal,
     output: Some(Output {
         file: "kitty.conf",
         template: include_str!("template.conf"),
         overridable: true,
         finish: None,
     }),
-    wiring: Wiring::Import(Import::new(configs, line, wiring::at_end)),
+    wiring: Wiring::Import(Import::new(
+        |paths| super::existing(paths.config_home().join("kitty/kitty.conf")),
+        line,
+        wiring::at_end,
+    )),
     installed: |paths| super::has_app(paths, "kitty.app") || super::has_program("kitty"),
     reload,
     ..BASE
 };
-
-fn configs(paths: &Paths) -> Vec<PathBuf> {
-    let conf = paths.config_home().join("kitty/kitty.conf");
-    if conf.is_file() {
-        vec![conf]
-    } else {
-        Vec::new()
-    }
-}
 
 fn line(_: &Paths, generated: &Path) -> String {
     format!("include {}", generated.display())

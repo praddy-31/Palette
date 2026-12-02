@@ -1,7 +1,6 @@
 //! The Linux half of `system`: the same functions as `system/macos.rs`, done
 //! the way the desktop you're logged into wants (see `session`). Written on a
-//! Mac and only type-checked there; every command is checked on Ubuntu in
-//! Phase 8 (`docs/user_test.md`).
+//! Mac and only type-checked there; every command still needs a check on Ubuntu.
 
 use std::path::Path;
 use std::process::{Command, Stdio};

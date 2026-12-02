@@ -71,11 +71,11 @@ pub(crate) struct SheetOut {
     pub(crate) level: &'static str,
     pub(crate) original: bool,
     pub(crate) fixed: Vec<FixOut>,
-    /// Per kind of app (11i): ok / weak / bad and why.
+    /// Per kind of app: ok / weak / bad and why.
     pub(crate) apps: Vec<palette::check::AppVerdict>,
-    /// Glass lifts per see-through app (11g), as report lines.
+    /// Glass lifts per see-through app, as report lines.
     pub(crate) glass: Vec<(String, Vec<String>)>,
-    /// What each kind of app selects in (23b).
+    /// What each kind of app selects in.
     pub(crate) selections: Vec<palette::check::SelectionUse>,
 }
 

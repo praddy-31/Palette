@@ -2,7 +2,7 @@
 //! its built-in theme `terminal` draws herdr's panels from the host terminal's colours,
 //! which Palette already sets. So `init` sets one key, `[theme] name = "terminal"`, and
 //! a switch only asks a running herdr to read its config again. Your old value is
-//! remembered and put back by `init --remove` (owner's pick, 2026-11-15).
+//! remembered and put back by `init --remove`.
 
 use std::path::PathBuf;
 
@@ -15,6 +15,7 @@ use crate::wiring::{Setting, Wiring};
 
 pub const TARGET: Target = Target {
     name: "herdr",
+    group: super::Group::Terminal,
     wiring: Wiring::Setting(Setting {
         configs,
         per_file: false,

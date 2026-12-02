@@ -1,3 +1,7 @@
+use std::collections::BTreeMap;
+use std::os::unix::process::CommandExt;
+
+use super::icons::{check_icon, icons_script};
 use super::*;
 
 const OWNER: &str = include_str!("../../../tests/fixtures/sketchybarrc-owner");
@@ -213,7 +217,7 @@ fn refuses_bad_settings() {
         Bar {
             pills: vec![Pill {
                 side: "left".into(),
-                items: vec![Item::of("clock"), Item::of("clock")],
+                items: vec![Item::of(KindId::Clock), Item::of(KindId::Clock)],
                 ..Pill::default()
             }],
             ..Bar::default()
@@ -230,7 +234,7 @@ fn the_theme_pill_goes_where_you_put_it() {
     let rc = |bar: &Bar| render(&paths, bar).unwrap().remove(0).text;
     let palette = || Pill {
         side: "left".into(),
-        items: vec![Item::of("palette")],
+        items: vec![Item::of(KindId::Palette)],
         ..Pill::default()
     };
     // After the workspaces, on the left: moved after the last item added.
@@ -381,7 +385,7 @@ fn the_dispatch_pill_listens_for_dispatch() {
     let mut bar = Bar::default();
     bar.pills.push(Pill {
         side: "right".into(),
-        items: vec![Item::of("dispatch")],
+        items: vec![Item::of(KindId::Dispatch)],
         ..Pill::default()
     });
     bar.validate().unwrap();
@@ -396,7 +400,7 @@ fn the_dispatch_pill_listens_for_dispatch() {
     assert!(files.iter().any(|f| f.path.ends_with("bar/dispatch.sh")));
 }
 
-/// 16a-b: the stats item passes the interval and the GPU reading to stats.sh, the feeder
+/// The stats item passes the interval and the GPU reading to stats.sh, the feeder
 /// ships with the scripts, the GPU temperature pill exists, and `gpu` only takes busy or raw.
 #[test]
 fn stats_pass_the_interval_and_gpu_reading() {
@@ -410,7 +414,7 @@ fn stats_pass_the_interval_and_gpu_reading() {
         .iter_mut()
         .find(|p| p.items.iter().any(|i| i.kind == "gpu"))
         .unwrap();
-    stats.items.push(Item::of("gputemp"));
+    stats.items.push(Item::of(KindId::Gputemp));
     stats
         .items
         .iter_mut()
@@ -639,7 +643,7 @@ fn stats_start_the_feeder_once_and_skip_top() {
         .unwrap();
 }
 
-/// 17a: Performance mode slows stats 10×, every other timed pill 3× (at most an hour), never
+/// Performance mode slows stats 10×, every other timed pill 3× (at most an hour), never
 /// the clock; the saved bar stays as it was.
 #[test]
 fn performance_mode_slows_by_fixed_multiples() {
@@ -676,7 +680,410 @@ fn performance_mode_slows_by_fixed_multiples() {
     assert_eq!(bar, Bar::default());
 }
 
-/// 18d: an app switch sends two events at once; the workspaces are drawn once, by the last.
+/// Time left looks every 2 minutes, and every 10 in Performance mode (the other pills keep 3×);
+/// a refresh you set yourself is yours, slowed like any other.
+#[test]
+fn time_left_looks_every_two_minutes_and_ten_in_performance_mode() {
+    let (_h, paths) = home(None);
+    let mut bar = Bar {
+        pills: vec![Pill::of("right", &[KindId::BatteryTime, KindId::Battery])],
+        ..Bar::default()
+    };
+    let freq = |bar: &Bar, item: &str| -> u32 {
+        let rc = render(&paths, bar).unwrap().remove(0).text;
+        let line = rc
+            .lines()
+            .find(|l| l.contains(&format!("--add item {item} ")))
+            .unwrap_or_else(|| panic!("{item}"));
+        let at = line.find("update_freq=").unwrap() + "update_freq=".len();
+        line[at..]
+            .split(|c: char| !c.is_ascii_digit())
+            .next()
+            .unwrap()
+            .parse()
+            .unwrap()
+    };
+    assert_eq!(freq(&bar, "battery_time"), 120);
+    assert_eq!(freq(&bar, "battery"), 120);
+    crate::performance(&paths, Some(true), &[]).unwrap();
+    assert_eq!(freq(&bar, "battery_time"), 600);
+    assert_eq!(freq(&bar, "battery"), 360);
+    bar.pills[0].items[0].every = 100;
+    assert_eq!(freq(&bar, "battery_time"), 300);
+    crate::performance(&paths, Some(false), &[]).unwrap();
+    assert_eq!(freq(&bar, "battery_time"), 100);
+}
+
+/// Time left, for each state `pmset` prints: hours while on battery or charging, else hidden.
+#[test]
+fn time_left_reads_every_state_of_the_battery() {
+    let h = tempfile::tempdir().unwrap();
+    let bin = h.path().join("bin");
+    fs::create_dir_all(&bin).unwrap();
+    let stub = |name: &str, body: &str| {
+        let p = bin.join(name);
+        fs::write(&p, format!("#!/bin/bash\n{body}\n")).unwrap();
+        fs::set_permissions(&p, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    };
+    stub("pmset", "printf '%s\\n' \"$BATT_OUT\"");
+    stub("sketchybar", "echo \"$*\"");
+    let script = h.path().join("widgets.sh");
+    let text = SCRIPTS.iter().find(|(n, _)| *n == "widgets.sh").unwrap().1;
+    fs::write(&script, text).unwrap();
+    let run = |state: &str| {
+        let out = std::process::Command::new("bash")
+            .args([script.to_str().unwrap(), "battery_time"])
+            .env_clear()
+            .env("HOME", h.path())
+            .env("NAME", "battery_time")
+            .env("PATH", format!("{}:/usr/bin:/bin", bin.display()))
+            .envs([("BLUE", "B"), ("GREY", "X"), ("RED", "R")])
+            .envs([("YELLOW", "Y"), ("GREEN", "G"), ("ICON_KEY", "none")])
+            .env(
+                "BATT_OUT",
+                format!(
+                    "Now drawing from 'x'\n -InternalBattery-0 (id=1)\t63%; {state} present: true"
+                ),
+            )
+            .output()
+            .unwrap();
+        assert!(
+            out.stderr.is_empty(),
+            "{state}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        String::from_utf8(out.stdout).unwrap().trim().to_string()
+    };
+    let shown = |icon: &str, colour: &str, label: &str| {
+        format!("--set battery_time drawing=on icon={icon} icon.color={colour} label={label}")
+    };
+    let (glass, watch) = ("\u{f252}", "\u{f2f2}");
+    for (state, want) in [
+        ("discharging; 5:05 remaining", shown(glass, "B", "5.1h")),
+        ("discharging; 12:00 remaining", shown(glass, "B", "12.0h")),
+        ("discharging; 1:00 remaining", shown(glass, "B", "1.0h")),
+        ("discharging; 0:59 remaining", shown(glass, "Y", "1.0h")),
+        ("discharging; 0:20 remaining", shown(glass, "Y", "0.3h")),
+        ("discharging; 0:09 remaining", shown(glass, "R", "0.2h")),
+        ("discharging; (no estimate)", shown(glass, "X", "--")),
+        ("charging; 0:48 remaining", shown(watch, "G", "0.8h")),
+        ("charging; (no estimate)", shown(watch, "G", "--")),
+        ("charging; 0:00 remaining", shown(watch, "G", "--")),
+        (
+            "finishing charge; 0:08 remaining",
+            shown(watch, "G", "0.1h"),
+        ),
+    ] {
+        assert_eq!(run(state), want, "{state}");
+    }
+    for state in ["charged; 0:00 remaining", "AC attached; not charging"] {
+        assert_eq!(run(state), "--set battery_time drawing=off", "{state}");
+    }
+}
+
+/// Just plugged in, macOS says "not charging" until its next look: Time left stays and looks again,
+/// and hides only when that's still so.
+#[test]
+fn time_left_waits_for_the_charge_to_start() {
+    let h = tempfile::tempdir().unwrap();
+    let bin = h.path().join("bin");
+    fs::create_dir_all(&bin).unwrap();
+    let (state, shown) = (h.path().join("state"), h.path().join("shown"));
+    let stub = |name: &str, body: &str| {
+        let p = bin.join(name);
+        fs::write(&p, format!("#!/bin/bash\n{body}\n")).unwrap();
+        fs::set_permissions(&p, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    };
+    stub("pmset", &format!("cat '{}'", state.display()));
+    stub(
+        "sketchybar",
+        &format!("echo \"$*\" >> '{}'", shown.display()),
+    );
+    let script = h.path().join("widgets.sh");
+    let text = SCRIPTS.iter().find(|(n, _)| *n == "widgets.sh").unwrap().1;
+    fs::write(&script, text).unwrap();
+    let battery = |now: &str| fs::write(&state, format!(" -Internal\t81%; {now}")).unwrap();
+    let run = |sender: &str| {
+        let _ = fs::remove_file(&shown);
+        let ok = std::process::Command::new("bash")
+            .args([script.to_str().unwrap(), "battery_time"])
+            .env_clear()
+            .env("HOME", h.path())
+            .env("NAME", "battery_time")
+            .env("SENDER", sender)
+            .env("LOOK_AGAIN", "0.3")
+            .env("PATH", format!("{}:/usr/bin:/bin", bin.display()))
+            .envs([("GREEN", "G"), ("ICON_KEY", "none")])
+            .status()
+            .unwrap();
+        assert!(ok.success());
+    };
+    let said = || fs::read_to_string(&shown).unwrap_or_default();
+    let wait_for = |what: &str| {
+        let t = std::time::Instant::now();
+        while !said().contains(what) {
+            assert!(t.elapsed().as_secs() < 10, "{what}: {}", said());
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+    };
+    battery("AC attached; not charging present: true");
+    run("power_source_change");
+    assert!(
+        said().contains("drawing=on") && said().contains("label=--"),
+        "{}",
+        said()
+    );
+    // Then it charges.
+    battery("charging; 0:48 remaining present: true");
+    wait_for("label=0.8h");
+    // It never does (a charge limit): hidden by the last look.
+    battery("AC attached; not charging present: true");
+    run("power_source_change");
+    wait_for("drawing=off");
+    // No plug change: hidden at once, as before.
+    run("routine");
+    assert_eq!(said().trim(), "--set battery_time drawing=off");
+}
+
+/// The Battery pill in Low Power Mode: yellow for the level icon and the bolt, red still wins below
+/// 13 % on battery; no `pmset -g` (or no such line) is today's look.
+#[test]
+fn the_battery_pill_shows_low_power_mode() {
+    let h = tempfile::tempdir().unwrap();
+    let bin = h.path().join("bin");
+    fs::create_dir_all(&bin).unwrap();
+    let stub = |name: &str, body: &str| {
+        let p = bin.join(name);
+        fs::write(&p, format!("#!/bin/bash\n{body}\n")).unwrap();
+        fs::set_permissions(&p, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    };
+    stub(
+        "pmset",
+        "if [ \"$*\" = '-g batt' ]; then printf '%s\\n' \"$BATT_OUT\"; exit 0; fi\n\
+         [ \"$LPM\" = fail ] && exit 1\n\
+         printf 'System-wide power settings:\\n sleep 1\\n'\n\
+         [ -n \"$LPM\" ] && printf ' lowpowermode         %s\\n' \"$LPM\"\n\
+         echo ' womp 0'",
+    );
+    stub("sketchybar", "echo \"$*\"");
+    let script = h.path().join("widgets.sh");
+    let text = SCRIPTS.iter().find(|(n, _)| *n == "widgets.sh").unwrap().1;
+    fs::write(&script, text).unwrap();
+    let run = |pct: u8, source: &str, lpm: &str| {
+        let out = std::process::Command::new("bash")
+            .args([script.to_str().unwrap(), "battery"])
+            .env_clear()
+            .env("HOME", h.path())
+            .env("NAME", "battery")
+            .env("PATH", format!("{}:/usr/bin:/bin", bin.display()))
+            .envs([("BLUE", "B"), ("RED", "R"), ("YELLOW", "Y"), ("GREEN", "G")])
+            .env("ICON_KEY", "none")
+            .env("LPM", lpm)
+            .env(
+                "BATT_OUT",
+                format!("Now drawing from '{source}'\n -InternalBattery-0\t{pct}%; x"),
+            )
+            .output()
+            .unwrap();
+        assert!(
+            out.stderr.is_empty(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        String::from_utf8(out.stdout).unwrap().trim().to_string()
+    };
+    let (full, half, quarter, empty, bolt) =
+        ("\u{f240}", "\u{f242}", "\u{f243}", "\u{f244}", "\u{f0e7}");
+    // Level, icon on battery, colour on battery without and with Low Power Mode.
+    for (pct, icon, normal, low) in [
+        (100, full, "B", "Y"),
+        (50, half, "B", "Y"),
+        (13, quarter, "B", "Y"),
+        (5, empty, "R", "R"),
+    ] {
+        // `fail`: pmset -g errors; "": it prints no such line.
+        for (lpm, on) in [("0", false), ("1", true), ("fail", false), ("", false)] {
+            for (source, icon, colour) in [
+                ("Battery Power", icon, if on { low } else { normal }),
+                ("AC Power", bolt, if on { "Y" } else { "G" }),
+            ] {
+                assert_eq!(
+                    run(pct, source, lpm),
+                    format!("--set battery icon={icon} icon.color={colour} label={pct}"),
+                    "{pct} % on {source}, lowpowermode {lpm:?}"
+                );
+            }
+        }
+    }
+}
+
+/// The volume pill's icon follows the output (fixtures: `tests/fixtures/audio`), muted still looks
+/// muted, and a volume step draws the last output read: it never waits for `system_profiler`.
+#[test]
+fn the_volume_icon_follows_the_output() {
+    let h = tempfile::tempdir().unwrap();
+    let bin = h.path().join("bin");
+    fs::create_dir_all(&bin).unwrap();
+    let stub = |name: &str, body: &str| {
+        let p = bin.join(name);
+        fs::write(&p, format!("#!/bin/bash\n{body}\n")).unwrap();
+        fs::set_permissions(&p, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    };
+    stub("osascript", "echo \"$VOL_OUT\"");
+    stub("sketchybar", "echo \"$*\" >> \"$HOME/shown\"");
+    stub(
+        "system_profiler",
+        "echo \"$*\" >> \"$HOME/reads\"; cat \"$HOME/audio.json\"",
+    );
+    let script = h.path().join("widgets.sh");
+    let text = SCRIPTS.iter().find(|(n, _)| *n == "widgets.sh").unwrap().1;
+    fs::write(&script, text).unwrap();
+    let fixtures = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/audio");
+    let case = |name: &str| {
+        let home = h.path().join(name);
+        fs::create_dir_all(&home).unwrap();
+        home
+    };
+    let plug = |home: &std::path::Path, fixture: &str| {
+        fs::copy(
+            fixtures.join(format!("{fixture}.json")),
+            home.join("audio.json"),
+        )
+        .unwrap();
+    };
+    // A step in a process group of its own; the group is gone once its reader is done.
+    let start = |home: &std::path::Path, volume: &str, path: &str, wait: &str| -> u32 {
+        let mut child = std::process::Command::new("bash")
+            .args([script.to_str().unwrap(), "volume"])
+            .env_clear()
+            .env("HOME", home)
+            .env("NAME", "volume")
+            .env("SENDER", "volume_change")
+            .env("OUTPUT_WAIT", wait)
+            .env("PATH", format!("{path}{}:/usr/bin:/bin", bin.display()))
+            .envs([("BLUE", "B"), ("GREY", "X"), ("ICON_KEY", "none")])
+            .env("VOL_OUT", volume)
+            .process_group(0)
+            .spawn()
+            .unwrap();
+        assert!(child.wait().unwrap().success());
+        child.id()
+    };
+    let settle = |group: u32| {
+        let t = std::time::Instant::now();
+        while std::process::Command::new("/bin/kill")
+            .args(["-0", "--", &format!("-{group}")])
+            .stderr(std::process::Stdio::null())
+            .status()
+            .unwrap()
+            .success()
+        {
+            assert!(t.elapsed().as_secs() < 10, "the reader is stuck");
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+    };
+    let step = |home: &std::path::Path, volume: &str, path: &str| {
+        settle(start(home, volume, path, "0.05"));
+    };
+    let lines = |home: &std::path::Path, file: &str| -> Vec<String> {
+        let text = fs::read_to_string(home.join(file)).unwrap_or_default();
+        text.lines().map(String::from).collect()
+    };
+    let shown = |icon: &str, colour: &str, label: &str| {
+        format!("--set volume icon={icon} icon.color={colour} label={label}")
+    };
+    let (up, down, off) = ("\u{f028}", "\u{f027}", "\u{f026}");
+    let (phones, speaker, screen) = ("\u{f025}", "\u{f04c3}", "\u{f26c}");
+
+    for (fixture, icon) in [
+        ("builtin", up),
+        ("bluetooth-headset", phones),
+        ("bluetooth-speaker", speaker),
+        ("bluetooth-unlisted", phones),
+        ("bluetooth-same-name", phones),
+        ("wired-headphones", phones),
+        ("usb-speakers", speaker),
+        ("usb-interface", up),
+        ("hdmi", screen),
+        ("displayport", screen),
+        ("airplay", screen),
+        ("virtual", up),
+    ] {
+        let home = case(fixture);
+        plug(&home, fixture);
+        step(&home, "50 false", "");
+        // The next step knows the output at once.
+        step(&home, "50 false", "");
+        assert_eq!(
+            lines(&home, "shown").last().unwrap(),
+            &shown(icon, "B", "50"),
+            "{fixture}"
+        );
+    }
+
+    // Muted, silent and unreadable look as before, whatever the output; low volume keeps the
+    // output's icon.
+    let home = case("states");
+    plug(&home, "bluetooth-headset");
+    step(&home, "50 false", "");
+    for (volume, want) in [
+        ("50 true", shown(off, "X", "50")),
+        ("0 false", shown(off, "X", "0")),
+        ("missing value missing value", shown(off, "X", "0")),
+        ("10 false", shown(phones, "B", "10")),
+    ] {
+        step(&home, volume, "");
+        assert_eq!(lines(&home, "shown").last().unwrap(), &want, "{volume}");
+    }
+
+    // A switch: the step draws the old icon, then the reader redraws with the new one.
+    plug(&home, "builtin");
+    step(&home, "10 false", "");
+    let said = lines(&home, "shown");
+    assert_eq!(
+        said[said.len() - 2..],
+        [shown(phones, "B", "10"), shown(down, "B", "10")]
+    );
+
+    // Many steps, few reads; and a lock left by a reader that died doesn't stop the next.
+    let reads = lines(&home, "reads").len();
+    let burst: Vec<u32> = (0..10).map(|_| start(&home, "50 false", "", "1")).collect();
+    burst.into_iter().for_each(settle);
+    let new = lines(&home, "reads").len() - reads;
+    assert!((1..=4).contains(&new), "{new} reads for 10 steps");
+    let lock = home.join("Library/Caches/palette/output.lock");
+    fs::create_dir(&lock).unwrap();
+    let old = std::time::SystemTime::now() - std::time::Duration::from_secs(300);
+    fs::File::open(&lock).unwrap().set_modified(old).unwrap();
+    plug(&home, "hdmi");
+    step(&home, "50 false", "");
+    assert_eq!(
+        lines(&home, "shown").last().unwrap(),
+        &shown(screen, "B", "50")
+    );
+
+    // No `jq`, or `system_profiler` failing: today's icon, even after a headset.
+    let broken = h.path().join("broken");
+    fs::create_dir_all(&broken).unwrap();
+    for tool in ["jq", "system_profiler"] {
+        let home = case(&format!("no-{tool}"));
+        plug(&home, "bluetooth-headset");
+        step(&home, "50 false", "");
+        let p = broken.join(tool);
+        fs::write(&p, "#!/bin/bash\nexit 127\n").unwrap();
+        fs::set_permissions(&p, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+        let path = format!("{}:", broken.display());
+        step(&home, "50 false", &path);
+        assert_eq!(
+            lines(&home, "shown").last().unwrap(),
+            &shown(up, "B", "50"),
+            "{tool}"
+        );
+        fs::remove_file(p).unwrap();
+    }
+}
+
+/// An app switch sends two events at once; the workspaces are drawn once, by the last.
 #[test]
 fn one_app_switch_draws_the_workspaces_once() {
     let h = tempfile::tempdir().unwrap();
@@ -731,7 +1138,7 @@ fn one_app_switch_draws_the_workspaces_once() {
     );
 }
 
-/// Owner, 2026-11-16 (Ollama): a workspace whose windows are all off screen gets a faded
+/// A workspace whose windows are all off screen gets a faded
 /// label; one with any window on screen stays as it was; no on-screen answer fades nothing.
 #[test]
 fn workspaces_with_only_off_screen_windows_fade() {
@@ -761,12 +1168,14 @@ fn workspaces_with_only_off_screen_windows_fade() {
         SCRIPTS.iter().find(|(n, _)| *n == "spaces.sh").unwrap().1,
     )
     .unwrap();
-    let draw = |onscreen: &str| {
+    let draw_in = |text: Option<&str>, onscreen: &str| {
         let ok = std::process::Command::new("bash")
             .arg(&script)
             .env("HOME", h.path())
             .env("PATH", format!("{}:/usr/bin:/bin", bin.display()))
             .env("FG", "0xffeeeeee")
+            .envs(text.map(|c| ("C_red", c)))
+            .env("TEXT_KEY", "red")
             .env("PALETTE_ONSCREEN", onscreen)
             .status()
             .unwrap();
@@ -778,13 +1187,19 @@ fn workspaces_with_only_off_screen_windows_fade() {
             .map(str::to_string)
             .collect::<Vec<_>>()
     };
+    let draw = |onscreen: &str| draw_in(None, onscreen);
+    // The bar's text colour, faded too.
+    assert_eq!(
+        draw_in(Some("0xffef5d67"), "11 33"),
+        ["0xffef5d67", "0x66ef5d67", "0xffef5d67"]
+    );
     // Ollama's window 22 is off screen: workspace 2 fades; 3 has Zed on screen.
     assert_eq!(draw("11 33"), ["0xffeeeeee", "0x66eeeeee", "0xffeeeeee"]);
     // No answer (Linux, an older macOS): nothing fades.
     assert_eq!(draw(""), ["0xffeeeeee"; 3]);
 }
 
-/// 21g (owner, 2026-11-15: the nearest glyph): apps the icon font lacks get one from
+/// Apps the icon font lacks get one from
 /// Palette's small map; your icon_map.sh wins wherever it knows the app.
 #[test]
 fn apps_the_icon_font_lacks_get_the_nearest_glyph() {
@@ -862,13 +1277,13 @@ fn your_apps_keeps_the_ones_on_this_mac_and_layouts_follow_the_theme_pill() {
     }
 }
 
-/// ROADMAP 20: the now-playing item, its beat lines left of the title on screen (right side: added
+/// The now-playing item, its beat lines left of the title on screen (right side: added
 /// right to left), the click and the title's width/scroll, and no beat lines in "Slower bar".
 #[test]
 fn now_playing_renders_title_and_beat_lines() {
     let (_h, paths) = home(None);
     let mut bar = Bar::default();
-    let mut np = Item::of("nowplaying");
+    let mut np = Item::of(KindId::Nowplaying);
     np.width = 30;
     np.scroll = false;
     np.action = "open".into();
@@ -879,21 +1294,32 @@ fn now_playing_renders_title_and_beat_lines() {
     });
     bar.validate().unwrap();
     let rc = &render(&paths, &bar).unwrap()[0].text;
-    assert!(rc.contains("label.max_chars=30 scroll_texts=off"), "{rc}");
-    assert!(rc.contains("WIDTH=30 SCROLL=0 BEATS=5 bash"), "{rc}");
+    // 30 characters of 12 pt text, 0.6 of the size each: the same for any title, and nothing
+    // of SketchyBar's own scrolling (it leaves part of the pill empty).
+    assert!(rc.contains("label.width=216 "), "{rc}");
+    assert!(
+        !rc.contains("scroll_texts") && !rc.contains("max_chars"),
+        "{rc}"
+    );
+    assert!(rc.contains("WIDTH=30 SCROLL=0 BEATS=5 BOX=216 FONT=\"JetBrainsMono Nerd Font\" STYLE=\"Bold\" SIZE=12 bash"), "{rc}");
     assert!(rc.contains("nowplaying.sh\" open'"), "{rc}");
     let at = |s: &str| rc.find(s).unwrap_or_else(|| panic!("{s} missing"));
+    assert!(at("--add item nowplaying.title right") < at("--add item nowplaying right"));
     assert!(at("--add item nowplaying right") < at("--add item beat.5 right"));
     assert!(at("--add item beat.5 right") < at("--add item beat.1 right"));
     assert!(
-        rc.contains("pill pill.right.0 nowplaying beat.5 beat.4 beat.3 beat.2 beat.1"),
+        rc.contains(
+            "pill pill.right.0 nowplaying.title nowplaying beat.5 beat.4 beat.3 beat.2 beat.1"
+        ),
         "{rc}"
     );
     assert!(wants_beats(&paths, &bar));
     // Slower bar: no beat lines, the title stays.
-    let mut s = crate::settings::load(&paths).unwrap_or_default();
-    s.performance.on = true;
-    crate::settings::save(&paths, &s).unwrap();
+    crate::settings::update(&paths, |s| {
+        s.performance.on = true;
+        Ok(())
+    })
+    .unwrap();
     let rc = &render(&paths, &bar).unwrap()[0].text;
     assert!(
         rc.contains("--add item nowplaying") && !rc.contains("beat.1"),
@@ -901,6 +1327,17 @@ fn now_playing_renders_title_and_beat_lines() {
     );
     assert!(rc.contains("BEATS=0"));
     assert!(!wants_beats(&paths, &bar));
+    // Icon only: no title, and the icon's own space at the pill's end.
+    bar.pills.last_mut().unwrap().items[0].width = 0;
+    bar.validate().unwrap();
+    let rc = &render(&paths, &bar).unwrap()[0].text;
+    assert!(
+        rc.contains("label.drawing=off") && rc.contains("WIDTH=0 SCROLL=0"),
+        "{rc}"
+    );
+    let line = rc.lines().find(|l| l.contains("WIDTH=0")).unwrap();
+    assert!(line.contains("icon.padding_right=12"), "{line}");
+    assert!(!rc.contains("nowplaying.title"), "{rc}");
     // Checked: width and click.
     bar.pills.last_mut().unwrap().items[0].width = 3;
     assert!(bar.validate().unwrap_err().to_string().contains("6 to 80"));
@@ -924,9 +1361,10 @@ fn now_playing_keeps_one_feeder() {
         )
         .unwrap();
     }
-    let run = |width: &str| {
+    let run_as = |sender: &str, width: &str| {
         std::process::Command::new("bash")
             .arg(dir.join("nowplaying.sh"))
+            .env("SENDER", sender)
             .env("HOME", h.path())
             .env("PATH", format!("{}:/usr/bin:/bin", bin.display()))
             .env("WIDTH", width)
@@ -934,11 +1372,15 @@ fn now_playing_keeps_one_feeder() {
             .unwrap();
         fs::read_to_string(h.path().join("Library/Caches/palette/nowplaying.pid")).unwrap()
     };
+    let run = |width: &str| run_as("routine", width);
     let first = run("24");
     assert_eq!(run("24"), first, "still running: not started again");
     let second = run("30");
     assert_ne!(second, first, "new settings: a new feeder");
-    let pid = second.lines().next().unwrap().to_string();
+    // The bar was reloaded, so its items are hidden: a new feeder shows them at once.
+    let third = run_as("forced", "30");
+    assert_ne!(third, second, "a reload: a new feeder");
+    let pid = third.lines().next().unwrap().to_string();
     let _ = std::process::Command::new("kill")
         .args(["-TERM", &format!("-{pid}")])
         .status();
@@ -1061,4 +1503,341 @@ fn the_map_says_which_icon_each_app_gets() {
         installed_apps(&paths).is_empty(),
         "a fake home lists no apps"
     );
+}
+
+/// The line `sketchybar --add item <name> …` and the lines that continue it.
+fn command_of(rc: &str, name: &str) -> String {
+    let start = rc
+        .find(&format!("--add item {name} "))
+        .unwrap_or_else(|| panic!("{name}: {rc}"));
+    let mut out = String::new();
+    for line in rc[start..].lines() {
+        out.push_str(line);
+        if !line.ends_with('\\') {
+            break;
+        }
+    }
+    out
+}
+
+fn bluetooth_bar(side: &str, item: Item) -> Bar {
+    Bar {
+        pills: vec![Pill {
+            side: side.into(),
+            items: vec![item],
+            ..Pill::default()
+        }],
+        ..Bar::default()
+    }
+}
+
+/// The Bluetooth item: in the Mac group after Volume, refreshed every minute and after sleep,
+/// in no ready layout.
+#[test]
+fn the_bluetooth_item_renders() {
+    let kinds: Vec<KindId> = KINDS.iter().map(|k| k.id).collect();
+    let at = kinds.iter().position(|k| *k == KindId::Bluetooth).unwrap();
+    assert_eq!(kinds[at - 1], KindId::Volume);
+    let kind = KindId::Bluetooth.kind();
+    assert_eq!((kind.group, kind.every, kind.single), ("system", 60, true));
+    for p in super::presets::PRESETS {
+        assert!(!p.kinds.contains(&KindId::Bluetooth), "{}", p.id);
+    }
+
+    let (_h, paths) = home(None);
+    let bar = bluetooth_bar("right", Item::of(KindId::Bluetooth));
+    bar.validate().unwrap();
+    let files = render(&paths, &bar).unwrap();
+    assert!(files.iter().any(|f| f.path.ends_with("bar/bluetooth.sh")));
+    assert!(files.iter().any(|f| f.path.ends_with("bar/rings.js")));
+    let rc = &files[0].text;
+    let item = command_of(rc, "bluetooth");
+    for want in [
+        "drawing=off",
+        "update_freq=60",
+        "LOOK=level PERCENT=1 ",
+        "bluetooth.sh\" draw",
+        "--subscribe bluetooth system_woke",
+    ] {
+        assert!(item.contains(want), "{want}: {item}");
+    }
+}
+
+/// Level: the item's own background is the line under the icon and number; no other items,
+/// and the pill's edges stay outside it.
+#[test]
+fn the_level_looks_line_is_the_items_own_background() {
+    let (_h, paths) = home(None);
+    for side in ["left", "right"] {
+        let bar = bluetooth_bar(side, Item::of(KindId::Bluetooth));
+        let rc = render(&paths, &bar).unwrap().remove(0).text;
+        assert!(
+            !rc.contains("bluetooth.track") && !rc.contains("bluetooth.level"),
+            "{rc}"
+        );
+        assert!(
+            rc.contains(&format!("pill pill.{side}.0 bluetooth\n")),
+            "{rc}"
+        );
+        let main = command_of(&rc, "bluetooth");
+        let edge = bar.pill.edge;
+        let y = bar.pill.height / 2 - 4;
+        for want in [
+            format!("padding_left={edge} padding_right={edge} "),
+            "icon.padding_left=0 ".into(),
+            "label.padding_right=0 ".into(),
+            "background.height=3 ".into(),
+            format!("background.y_offset=-{y} "),
+            // SketchyBar centres a background picture and ignores background.y_offset for it.
+            format!("background.image.y_offset=-{y} "),
+            "background.color=0x00000000".into(),
+        ] {
+            assert!(main.contains(&want), "{want}: {main}");
+        }
+    }
+}
+
+/// The ring and shape pictures, and the room kept for them, follow the bar's icon size.
+#[test]
+fn the_bluetooth_picture_follows_the_icon_size() {
+    let (_h, paths) = home(None);
+    for (icon_size, pic, wide) in [
+        (13.5, 16, 18),
+        (13.0, 16, 18),
+        (15.0, 18, 20),
+        (6.0, 8, 9),
+        (40.0, 48, 53),
+    ] {
+        for look in ["ring", "shape"] {
+            let mut item = Item::of(KindId::Bluetooth);
+            item.look = look.into();
+            item.percent = false;
+            let mut bar = bluetooth_bar("right", item);
+            bar.icon_size = icon_size;
+            let rc = render(&paths, &bar).unwrap().remove(0).text;
+            let main = command_of(&rc, "bluetooth");
+            assert!(main.contains(&format!("LOOK={look} PERCENT=0 ")), "{main}");
+            assert!(main.contains(&format!(" PIC={pic} ")), "{main}");
+            let width = if look == "ring" { pic } else { wide };
+            assert!(main.contains(&format!("icon.width={width} ")), "{main}");
+            assert!(
+                main.contains(&format!("icon.background.height={pic} ")),
+                "{main}"
+            );
+            assert!(!main.contains("background.y_offset"), "{main}");
+            // The ring's glyph sits about 0.3 of its size left of centre (measured on the
+            // owner's bar): moved right by that, the item's width unchanged.
+            let shift = if look == "ring" {
+                (icon_size * 0.7 * 0.3).round() as i32
+            } else {
+                0
+            };
+            assert!(
+                main.contains(&format!("icon.padding_left={shift} "))
+                    && main.contains(&format!("icon.padding_right={} ", -shift)),
+                "{look} {icon_size}: {main}"
+            );
+        }
+    }
+}
+
+/// `look` and `percent` are checked, set from the CLI's keys and kept in bar.toml; a bar file
+/// from 1.3.0 (without them) loads as the level look.
+#[test]
+fn bluetooth_options_round_trip() {
+    let old: Bar = toml::from_str(
+        "[[pills]]\nside = \"right\"\n[[pills.items]]\nkind = \"bluetooth\"\n[[pills.items]]\nkind = \"volume\"\n",
+    )
+    .unwrap();
+    old.validate().unwrap();
+    assert_eq!(old.pills[0].items[0].look, "level");
+    assert!(old.pills[0].items[0].percent);
+    // The defaults aren't written, so other bars' files don't change.
+    let text = toml::to_string(&Bar::default()).unwrap();
+    assert!(
+        !text.contains("look =") && !text.contains("percent ="),
+        "{text}"
+    );
+
+    let (_h, paths) = home(None);
+    super::super::set(&paths, Tool::Bar, toml::Value::try_from(&old).unwrap()).unwrap();
+    let pair = |k: &str, v: &str| vec![(k.to_string(), v.to_string())];
+    super::super::set_keys(&paths, Tool::Bar, &pair("look", "ring")).unwrap();
+    super::super::set_keys(&paths, Tool::Bar, &pair("percent", "false")).unwrap();
+    let file = fs::read_to_string(super::super::model_path(&paths, Tool::Bar)).unwrap();
+    assert!(file.contains("look = \"ring\""), "{file}");
+    assert!(file.contains("percent = false"), "{file}");
+    let saved: Bar = super::super::get(&paths, Tool::Bar)
+        .unwrap()
+        .try_into()
+        .unwrap();
+    assert_eq!(saved.pills[0].items[0].look, "ring");
+    assert!(!saved.pills[0].items[0].percent);
+    for bad in [pair("look", "pie"), pair("percent", "maybe")] {
+        assert!(
+            super::super::set_keys(&paths, Tool::Bar, &bad).is_err(),
+            "{bad:?}"
+        );
+    }
+}
+
+/// A click opens the list: eight row slots and the settings row in the item's popup, closed by a
+/// second click or the mouse leaving. A click of your own wins, and `none` does nothing.
+#[test]
+fn a_click_on_bluetooth_opens_the_list_unless_you_set_your_own() {
+    let (_h, paths) = home(None);
+    let rc_for = |side: &str, click: &str| {
+        let mut item = Item::of(KindId::Bluetooth);
+        item.click = click.into();
+        render(&paths, &bluetooth_bar(side, item))
+            .unwrap()
+            .remove(0)
+            .text
+    };
+    for side in ["left", "right"] {
+        let rc = rc_for(side, "");
+        let main = command_of(&rc, "bluetooth");
+        for want in [
+            "POPUP=1 ",
+            "click_script='sketchybar --set bluetooth popup.drawing=toggle'",
+            &format!("popup.align={side}"),
+            "popup.background.color=${C_selection/#0xff/0xf0}",
+            "popup.background.corner_radius=14",
+            "--subscribe bluetooth system_woke mouse.exited.global",
+        ] {
+            assert!(main.contains(want), "{want}: {main}");
+        }
+        // Eight slots, added top to bottom.
+        assert!(rc.contains("for slot in 1 2 3 4 5 6 7 8; do"), "{rc}");
+        let rows = rc
+            .find("--add slider bluetooth.row.$slot popup.bluetooth 56 ")
+            .unwrap_or_else(|| panic!("rows: {rc}"));
+        assert!(rc.find("--add item bluetooth ").unwrap() < rows, "{rc}");
+        let settings = rc
+            .find("--add item bluetooth.settings popup.bluetooth")
+            .unwrap();
+        assert!(settings > rows, "the settings row is last");
+        assert!(rc.contains("label='Bluetooth settings…'"), "{rc}");
+        assert!(rc.contains("com.apple.BluetoothSettings"));
+        // Popup items aren't part of the pill.
+        let pill = rc.lines().find(|l| l.starts_with("pill pill.")).unwrap();
+        assert!(
+            !pill.contains("row") && !pill.contains("settings"),
+            "{pill}"
+        );
+        let check = std::process::Command::new("bash")
+            .args(["-n", "-c", &rc])
+            .output()
+            .unwrap();
+        assert!(
+            check.status.success(),
+            "{}",
+            String::from_utf8_lossy(&check.stderr)
+        );
+        // A theme switch recolours the list without adding it again.
+        let colours = super::recolour::script(&rc, None);
+        assert!(colours.contains("popup.background.color="), "{colours}");
+        assert!(colours.contains("--set bluetooth.settings"), "{colours}");
+        assert!(!colours.contains("--add"), "{colours}");
+    }
+    for (click, script) in [
+        ("open -a Music", Some("click_script='open -a Music'")),
+        ("none", None),
+    ] {
+        let rc = rc_for("right", click);
+        let main = command_of(&rc, "bluetooth");
+        assert!(main.contains("POPUP=0 "), "{main}");
+        assert!(!rc.contains("popup"), "{rc}");
+        match script {
+            Some(s) => assert!(main.contains(s), "{main}"),
+            None => assert!(!main.contains("click_script"), "{main}"),
+        }
+    }
+}
+
+/// Low Power Mode has no SketchyBar event: the Battery pill listens for powerd's notify key
+/// (`com.apple.system.lowpowermode`, posted on every change) through one `notifyutil -w`, which
+/// triggers `palette_power`. The pill subscribes to it, and the event is added before the items.
+#[test]
+fn the_battery_pill_redraws_when_low_power_mode_changes() {
+    let (_h, paths) = home(None);
+    let rc = render(&paths, &bluetooth_bar("right", Item::of(KindId::Battery)))
+        .unwrap()
+        .remove(0)
+        .text;
+    let main = command_of(&rc, "battery");
+    assert!(
+        main.contains("--subscribe battery power_source_change system_woke palette_power"),
+        "{main}"
+    );
+    let event = rc.find("--add event palette_power").expect("event added");
+    assert!(event < rc.find("--add item battery ").unwrap(), "{rc}");
+
+    // The script starts the listener once, on a SketchyBar run; each post triggers the event.
+    let h = tempfile::tempdir().unwrap();
+    let bin = h.path().join("bin");
+    fs::create_dir_all(&bin).unwrap();
+    let said = h.path().join("said");
+    let stub = |name: &str, body: &str| {
+        let p = bin.join(name);
+        fs::write(&p, format!("#!/bin/bash\n{body}\n")).unwrap();
+        fs::set_permissions(&p, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    };
+    stub(
+        "pmset",
+        "[ \"$*\" = '-g batt' ] && echo \" -InternalBattery-0\t80%; x\"; exit 0",
+    );
+    stub(
+        "sketchybar",
+        &format!("echo \"$*\" >> '{}'", said.display()),
+    );
+    // Two posts, as powerd sends for one change, then the listener ends.
+    stub(
+        "notifyutil",
+        "[ \"$*\" = '-w com.apple.system.lowpowermode' ] || exit 1\necho com.apple.system.lowpowermode\necho com.apple.system.lowpowermode",
+    );
+    let script = h.path().join("widgets.sh");
+    let text = SCRIPTS.iter().find(|(n, _)| *n == "widgets.sh").unwrap().1;
+    fs::write(&script, text).unwrap();
+    let run = |sender: Option<&str>| {
+        let mut c = std::process::Command::new("bash");
+        c.args([script.to_str().unwrap(), "battery"])
+            .env_clear()
+            .env("HOME", h.path())
+            .env("TMPDIR", h.path())
+            .env("NAME", "battery")
+            .env("PATH", format!("{}:/usr/bin:/bin", bin.display()));
+        if let Some(s) = sender {
+            c.env("SENDER", s);
+        }
+        assert!(c.status().unwrap().success());
+    };
+    let triggers = || {
+        fs::read_to_string(&said)
+            .unwrap_or_default()
+            .lines()
+            .filter(|l| *l == "--trigger palette_power")
+            .count()
+    };
+    // Run by hand (no SENDER, as the other tests do): no listener.
+    run(None);
+    std::thread::sleep(std::time::Duration::from_millis(500));
+    assert_eq!(triggers(), 0);
+    run(Some("routine"));
+    for _ in 0..40 {
+        if triggers() == 2 {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    assert_eq!(
+        triggers(),
+        2,
+        "{}",
+        fs::read_to_string(&said).unwrap_or_default()
+    );
+    // A redraw the listener caused starts no second listener.
+    run(Some("palette_power"));
+    std::thread::sleep(std::time::Duration::from_millis(500));
+    assert_eq!(triggers(), 2);
 }

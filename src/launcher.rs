@@ -36,12 +36,8 @@ pub fn install(paths: &Paths, app: &Path, icon_png: &[u8]) -> Result<bool> {
     if fs::read_to_string(&file).is_ok_and(|t| t == text) && icon.is_file() {
         return Ok(false);
     }
-    fs::create_dir_all(paths.root())?;
-    fs::write(&icon, icon_png)?;
-    if let Some(dir) = file.parent() {
-        fs::create_dir_all(dir)?;
-    }
-    fs::write(&file, text)?;
+    crate::atomic::write(&icon, icon_png)?;
+    crate::atomic::write(&file, text)?;
     Ok(true)
 }
 

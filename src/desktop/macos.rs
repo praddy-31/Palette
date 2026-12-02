@@ -6,7 +6,7 @@
 //! other displays). The menu bar goes through System Events, as dark mode
 //! does. Switching back is the same switch.
 
-use anyhow::{Result, bail};
+use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 
 use crate::paths::Paths;
@@ -71,6 +71,26 @@ pub fn read() -> MacBits {
         dock_magnify: flag("com.apple.dock", "magnification", d.dock_magnify),
         menu_bar_autohide: flag("NSGlobalDomain", "_HIHideMenuBar", d.menu_bar_autohide),
     }
+}
+
+/// `palette desktop macos set`: change the settings named in `KEY=VALUE` pairs.
+pub fn set_keys(paths: &Paths, pairs: &[String]) -> Result<Outcome> {
+    let mut value = toml::Value::try_from(read())?;
+    let table = value.as_table_mut().context("settings")?;
+    for kv in pairs {
+        let (k, v) = super::pair(kv, "KEY=VALUE")?;
+        if !table.contains_key(k.trim()) {
+            bail!("`{k}` is not a macos setting (see `palette desktop macos`)");
+        }
+        let v = v.trim();
+        let parsed = v
+            .parse::<bool>()
+            .map(toml::Value::Boolean)
+            .or_else(|_| v.parse::<i64>().map(toml::Value::Integer))
+            .unwrap_or_else(|_| toml::Value::String(v.to_string()));
+        table.insert(k.trim().to_string(), parsed);
+    }
+    set(paths, &value.try_into()?)
 }
 
 /// Change what differs from the current settings.

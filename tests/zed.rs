@@ -13,7 +13,7 @@ const MINE: &str = "{\n    // Zed settings\n    \"theme\": {\n        \"mode\": 
 fn zed() -> Home {
     let home = Home::new();
     // Zed counts as installed in the fake home too (`~/Applications`), so `doctor` checks it on
-    // a Mac without Zed (GitHub's runner) as on the owner's.
+    // a Mac without Zed (GitHub's runner) as on a Mac that has it.
     home.write("Applications/Zed.app/Contents/Info.plist", "");
     home.write(SETTINGS, MINE);
     home.ok(&["set", "tokyo-night"]);
@@ -73,7 +73,7 @@ fn init_copies_the_theme_and_sets_one_value_then_gives_it_back() {
     assert!(!home.path(THEME).exists());
 }
 
-/// The owner's bug (2026-11-01): Zed's folder still held round 1's file (one
+/// Zed's folder still held an older file (one
 /// theme, "Palette", blurred); picking Clear pointed Zed at "Palette Clear",
 /// which that file lacked ("theme not found"), and Solid changed nothing.
 #[test]
@@ -154,7 +154,7 @@ fn the_old_stopgap_file_is_replaced() {
     assert_eq!(home.read(THEME), home.current_file("zed.json"));
 }
 
-/// `palette zed clear` reads like `palette glass ghostty clear` (14b); `--glass` still works,
+/// `palette zed clear` reads like `palette glass ghostty clear`; `--glass` still works,
 /// and "solid" is a word for off.
 #[test]
 fn zed_takes_the_glass_kind_as_a_word_like_palette_glass() {

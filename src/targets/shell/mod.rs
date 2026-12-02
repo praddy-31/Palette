@@ -13,6 +13,7 @@ use crate::wiring::{self, Import, Wiring};
 
 pub const TARGET: Target = Target {
     name: "shell",
+    group: super::Group::Cli,
     output: Some(Output {
         file: "shell.sh",
         template: include_str!("template.sh"),

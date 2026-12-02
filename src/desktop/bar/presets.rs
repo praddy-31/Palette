@@ -1,4 +1,4 @@
-//! Ready-made pills, whole layouts and looks for the bar (ROADMAP 18b, S8).
+//! Ready-made pills, whole layouts and looks for the bar.
 //!
 //! A **preset** is a pill of items: adding one makes a new pill at the end of a side, without
 //! the items the bar may hold only once and already has (it says which). A **layout** replaces
@@ -8,21 +8,36 @@
 use anyhow::{Result, bail};
 use serde::Serialize;
 
-use super::{Bar, Pill, PillLook, Place, find_kind, matched_to_menu_bar};
+use super::{Bar, KindId, Pill, PillLook, Place, matched_to_menu_bar};
 
 #[derive(Debug, Clone, Copy, Serialize)]
 pub struct Preset {
     pub id: &'static str,
     pub name: &'static str,
     pub what: &'static str,
-    pub kinds: &'static [&'static str],
+    pub kinds: &'static [KindId],
     /// `pill` (adds one pill) or `layout` (replaces the whole bar's pills).
     pub sort: &'static str,
 }
 
-const INFO: &[&str] = &["cpu", "gpu", "temp", "pwr", "mem", "disk", "vpn", "net"];
-const STATUS: &[&str] = &["weather", "brightness", "volume", "battery", "clock"];
-const APPS: &[&str] = &["habits", "dispatch"];
+pub(super) const INFO: &[KindId] = &[
+    KindId::Cpu,
+    KindId::Gpu,
+    KindId::Temp,
+    KindId::Pwr,
+    KindId::Mem,
+    KindId::Disk,
+    KindId::Vpn,
+    KindId::Net,
+];
+pub(super) const STATUS: &[KindId] = &[
+    KindId::Weather,
+    KindId::Brightness,
+    KindId::Volume,
+    KindId::Battery,
+    KindId::Clock,
+];
+const APPS: &[KindId] = &[KindId::Habits, KindId::Dispatch];
 
 pub const PRESETS: &[Preset] = &[
     Preset {
@@ -43,21 +58,21 @@ pub const PRESETS: &[Preset] = &[
         id: "workspaces",
         name: "Workspaces + app",
         what: "AeroSpace's workspaces and the app you're in",
-        kinds: &["workspaces", "front_app"],
+        kinds: &[KindId::Workspaces, KindId::FrontApp],
         sort: "pill",
     },
     Preset {
         id: "clock-battery",
         name: "Clock + battery",
         what: "Battery and the clock",
-        kinds: &["battery", "clock"],
+        kinds: &[KindId::Battery, KindId::Clock],
         sort: "pill",
     },
     Preset {
         id: "nowplaying",
         name: "Now playing",
         what: "What's playing, with beat lines",
-        kinds: &["nowplaying"],
+        kinds: &[KindId::Nowplaying],
         sort: "pill",
     },
     Preset {
@@ -125,10 +140,10 @@ pub fn add(bar: &mut Bar, id: &str, side: &str, have: &dyn Fn(&str) -> bool) -> 
     let mut kinds = Vec::new();
     let mut skipped = Vec::new();
     for &k in preset.kinds {
-        let kind = find_kind(k).expect("presets name real kinds");
-        if kind.single && used.iter().any(|u| u == k) {
+        let kind = k.kind();
+        if kind.single && used.iter().any(|u| u == k.as_str()) {
             skipped.push(format!("{} (already on the bar)", kind.name));
-        } else if preset.id == "apps" && !have(k) {
+        } else if preset.id == "apps" && !have(k.as_str()) {
             skipped.push(format!("{} (not on this Mac)", kind.name));
         } else {
             kinds.push(k);
@@ -153,38 +168,38 @@ pub fn add(bar: &mut Bar, id: &str, side: &str, have: &dyn Fn(&str) -> bool) -> 
     })
 }
 
-/// The pills of a whole layout, each with Palette's theme pill (owner, 2026-11-11). Default is
+/// The pills of a whole layout, each with Palette's theme pill. Default is
 /// Palette's starting bar without the Habit Tracker (that's in Your apps).
 fn layout(_bar: &Bar, id: &str, have: &dyn Fn(&str) -> bool) -> Vec<Pill> {
     match id {
         "minimal" => vec![
-            Pill::of("left", &["workspaces"]),
-            Pill::of("right", &["palette"]),
-            Pill::of("right", &["clock"]),
+            Pill::of("left", &[KindId::Workspaces]),
+            Pill::of("right", &[KindId::Palette]),
+            Pill::of("right", &[KindId::Clock]),
         ],
         "everything" => {
-            let apps: Vec<&str> = APPS.iter().copied().filter(|k| have(k)).collect();
+            let apps: Vec<KindId> = APPS.iter().copied().filter(|k| have(k.as_str())).collect();
             let mut v = vec![
-                Pill::of("left", &["workspaces", "front_app"]),
+                Pill::of("left", &[KindId::Workspaces, KindId::FrontApp]),
                 Pill::of("left", INFO),
-                Pill::of("right", &["palette"]),
+                Pill::of("right", &[KindId::Palette]),
             ];
             if !apps.is_empty() {
                 v.push(Pill::of("right", &apps));
             }
-            v.push(Pill::of("center", &["nowplaying"]));
+            v.push(Pill::of("center", &[KindId::Nowplaying]));
             v.push(Pill::of("right", STATUS));
             v
         }
         _ => {
             let mut pills = Bar::default().pills;
-            pills.retain(|p| !p.items.iter().any(|i| i.kind == "habits"));
+            pills.retain(|p| !p.items.iter().any(|i| i.is(KindId::Habits)));
             pills
         }
     }
 }
 
-// ---------------------------------------------------------------- looks (S8)
+// ---------------------------------------------------------------- looks
 
 #[derive(Debug, Clone, Copy, Serialize)]
 pub struct Look {

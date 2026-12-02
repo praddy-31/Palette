@@ -20,6 +20,7 @@ use crate::wiring::{Setting, Wiring};
 
 pub const TARGET: Target = Target {
     name: "obsidian",
+    group: super::Group::Editor,
     output: Some(Output {
         file: "obsidian.css",
         template: include_str!("template.css"),
@@ -294,17 +295,9 @@ fn copy_into(paths: &Paths, vaults: &[PathBuf]) -> Result<usize, String> {
     let css = fs::read(paths.current().join("obsidian.css")).map_err(|e| e.to_string())?;
     for vault in vaults {
         let file = snippet_file(vault);
-        if let Some(dir) = file.parent() {
-            fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-        }
-        // Write a temporary file, then rename it over the snippet: Obsidian
-        // reacts to the first change it sees, and an in-place write could be
-        // read half-done (top variables applied, headings etc. not, until a
-        // restart). A rename swaps the whole file at once. The temp name
-        // doesn't end in .css, so Obsidian ignores it.
-        let tmp = file.with_file_name(".palette.css.tmp");
-        fs::write(&tmp, &css).map_err(|e| e.to_string())?;
-        fs::rename(&tmp, &file).map_err(|e| e.to_string())?;
+        // Atomic: Obsidian reacts to the first change it sees, and an in-place write could
+        // be read half-done (headings unstyled until a restart).
+        crate::atomic::write(&file, &css).map_err(|e| format!("{e:#}"))?;
     }
     Ok(vaults.len())
 }

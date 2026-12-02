@@ -4,511 +4,601 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Palette Settings</title>
-  <link rel="stylesheet" href="style.css">
+  <!-- Tokens (fallback until the theme is in), the ui-design-styles kit (copied unchanged), then
+       Settings' own rules, which use tokens only. style.css is for the picker and quick switcher. -->
+  <link rel="stylesheet" href="tokens.css">
+  <link rel="stylesheet" href="vendor/ui-kit/components.css">
+  <link rel="stylesheet" href="settings.css">
+  <link rel="stylesheet" href="settings-desktop.css">
 </head>
 <body data-view="settings" class="window">
-  <div class="shell">
-    <nav class="tabs" aria-label="Settings sections">
-      <div class="tabs-title"><span class="logo"></span>Palette</div>
-      <div id="mode-line" class="tabs-mode" hidden></div>
-      <button data-tab="apps" class="tab on">Apps</button>
-      <button data-tab="mine" class="tab">My themes</button>
-      <button data-tab="themes" class="tab">Get themes</button>
-      <button data-tab="wallpapers" class="tab">Wallpapers</button>
-      <button data-tab="colours" class="tab">Colours</button>
-      <button data-tab="tools" class="tab">Get the tools</button>
-      <button data-tab="setup" class="tab">Setup</button>
-      <button data-tab="move" class="tab">Move to another Mac</button>
-      <button data-tab="general" class="tab">General</button>
-      <button data-tab="schedule" class="tab">Schedule</button>
-      <div class="tabs-group">Desktop</div>
-      <button data-tab="bar" class="tab">Bar</button>
-      <button data-tab="windows" class="tab">Windows</button>
-      <button data-tab="borders" class="tab">Borders</button>
-      <button data-tab="prompt" class="tab">Prompt</button>
-      <button data-tab="macos" class="tab">Dock &amp; menu bar</button>
-      <div class="tabs-group">Help</div>
-      <button data-tab="guide" class="tab">Where things are</button>
+  <div class="settings" id="shell">
+    <!-- Sidebar: pages in groups, each with its key (1-9, 0 and letters). Under 640 px it
+         folds to a rail of icons (the kit), so every page stays one click away. -->
+    <nav class="settings-nav" aria-label="Settings pages">
+      <div class="nav-head"><span class="logo" aria-hidden="true"></span><span class="label">Palette</span></div>
+      <div id="mode-line" class="nav-mode label" hidden></div>
+      <div class="nav-list" id="nav">
+        <div class="group-label">Themes</div>
+        <button class="row nav-row" data-tab="apps"><span class="ic row-icon" data-icon="layout-grid"></span><span class="row-title">Apps</span></button>
+        <button class="row nav-row" data-tab="mine"><span class="ic row-icon" data-icon="star"></span><span class="row-title">My themes</span></button>
+        <button class="row nav-row" data-tab="themes"><span class="ic row-icon" data-icon="download"></span><span class="row-title">Get themes</span></button>
+        <button class="row nav-row" data-tab="wallpapers"><span class="ic row-icon" data-icon="image"></span><span class="row-title">Wallpapers</span></button>
+        <button class="row nav-row" data-tab="colours"><span class="ic row-icon" data-icon="palette"></span><span class="row-title">Colours</span></button>
+        <div class="group-label">Setup</div>
+        <button class="row nav-row mac-only" data-tab="tools"><span class="ic row-icon" data-icon="wrench"></span><span class="row-title">Get the tools</span></button>
+        <button class="row nav-row" data-tab="setup"><span class="ic row-icon" data-icon="circle-check"></span><span class="row-title">Setup</span></button>
+        <button class="row nav-row" data-tab="move"><span class="ic row-icon" data-icon="arrow-right-left"></span><span class="row-title" id="move-nav">Move to another Mac</span></button>
+        <div class="group-label">Palette</div>
+        <button class="row nav-row" data-tab="general"><span class="ic row-icon" data-icon="settings"></span><span class="row-title">General</span></button>
+        <button class="row nav-row" data-tab="schedule"><span class="ic row-icon" data-icon="clock"></span><span class="row-title">Schedule</span></button>
+        <div class="group-label">Desktop</div>
+        <button class="row nav-row mac-only" data-tab="bar"><span class="ic row-icon" data-icon="panel-top"></span><span class="row-title">Bar</span></button>
+        <button class="row nav-row mac-only" data-tab="windows"><span class="ic row-icon" data-icon="columns-2"></span><span class="row-title">Windows</span></button>
+        <button class="row nav-row mac-only" data-tab="borders"><span class="ic row-icon" data-icon="square"></span><span class="row-title">Borders</span></button>
+        <button class="row nav-row" data-tab="prompt"><span class="ic row-icon" data-icon="terminal"></span><span class="row-title">Prompt</span></button>
+        <button class="row nav-row mac-only" data-tab="macos"><span class="ic row-icon" data-icon="panel-bottom"></span><span class="row-title">Dock &amp; menu bar</span></button>
+        <div class="group-label">Help</div>
+        <button class="row nav-row" data-tab="guide"><span class="ic row-icon" data-icon="circle-help"></span><span class="row-title">Where things are</span></button>
+      </div>
     </nav>
 
-    <main class="settings">
-      <!-- ---------------- Welcome (first launch; General → Welcome tour) ---------------- -->
-      <section data-pane="welcome" hidden>
-        <div class="steps" id="wl-dots"></div>
-        <div id="wl-body"></div>
-        <div class="wl-nav">
-          <button id="wl-skip" class="link">Skip the tour</button>
-          <span class="spacer"></span>
-          <button id="wl-back" class="btn">Back</button>
-          <button id="wl-next" class="btn primary">Next</button>
+    <div class="settings-main">
+      <main class="settings-body" id="body">
+        <!-- The search box lives in the header of the page on screen, except on pages with a search
+             of their own (My themes, Get themes): never two search fields. settings-find.js moves it. -->
+        <div class="search find" id="find-box" role="search">
+          <span class="ic" data-icon="search"></span>
+          <input id="find" class="field" type="search" placeholder="Find a setting" autocomplete="off" spellcheck="false"
+            aria-label="Find a setting on any page" aria-controls="find-results" aria-expanded="false">
+          <kbd class="kbd">⌘F</kbd>
+          <div id="find-results" class="menu find-results" role="listbox" aria-label="Settings found" hidden></div>
         </div>
-      </section>
 
-      <!-- ---------------- Apps ---------------- -->
-      <section data-pane="mine" hidden>
-        <h1>My themes</h1>
-        <p class="note">Every theme you have. ★ up to ten favourites: they come first in the picker,
-          the quick switcher and the menu (also <code>palette fav</code>).</p>
-        <label class="row">
-          <div><div class="title">Next theme: favourites only</div><div class="sub">Tray Next, the bar pill's scroll and <code>palette next</code> step through your ★ themes (all themes while you have none)</div></div>
-          <input id="favs-only" type="checkbox" class="switch">
-        </label>
-        <div style="display:flex;gap:10px;align-items:center;margin:10px 0">
-          <input id="mine-search" class="search" type="text" placeholder="Search: a name, or warm, dark, blue…" autocomplete="off" spellcheck="false" style="flex:1">
-          <select id="mine-kind" class="select" title="Which themes to show">
-            <option value="">All</option>
-            <option value="installed">Installed</option>
-            <option value="yours">Yours</option>
-            <option value="edited">Edited</option>
-            <option value="bundled">Bundled</option>
-          </select>
-          <span id="mine-count" class="sub" style="color:var(--dim);font-size:11.5px"></span>
-        </div>
-        <div id="mine"></div>
-      </section>
-
-      <section data-pane="apps">
-        <h1>Themed apps</h1>
-        <p class="note">Everything is on by default. Switch an app off to keep its own look:
-          Palette takes its line out of that app's config (backed up first) and restores it.</p>
-        <div id="apps"></div>
-        <p class="note">Not listed: fastfetch, ls, git and other plain command-line tools. They use
-          your terminal's 16 colours, so they follow the terminal they run in: pin that terminal to
-          keep them on one theme.</p>
-      </section>
-
-      <!-- ---------------- Get themes ---------------- -->
-      <section data-pane="themes" hidden>
-        <h1>Get themes</h1>
-        <p class="note">Community themes made for Omarchy; they work here too, wallpapers included.
-          With the Rex app on this Mac, its own themes are listed too ("by Rex", read from the app).
-          The list is built in, so browsing stays offline; Install downloads that one theme.
-          Palette takes only its colours, wallpapers and preview, never config files or scripts.</p>
-        <div class="gt-bar">
-          <input id="gt-search" class="search" type="text" placeholder="Search: a name, or warm, dark, blue…" autocomplete="off" spellcheck="false">
-          <select id="gt-filter" class="select">
-            <option value="">All</option>
-            <option value="colourful">Colourful</option>
-            <option value="muted">Muted</option>
-            <option value="monochrome">Monochrome</option>
-            <option value="light">Light</option>
-            <option value="installed">Installed</option>
-            <option value="rex">From Rex</option>
-          </select>
-          <button id="gt-sheet" class="btn" title="Every theme here as made and with Palette's fixes, side by side, on one page in your browser (offline; also palette catalog --sheet)">Inspection sheet</button>
-        </div>
-        <div id="gt-grid" class="gt-grid"></div>
-        <h2>From a link</h2>
-        <div class="row">
-          <div style="flex:1"><input id="gt-url" class="search" type="text" placeholder="https://github.com/someone/omarchy-something-theme" spellcheck="false"></div>
-          <button id="gt-install-url" class="btn">Install</button>
-        </div>
-        <div id="gt-offer" class="plan" hidden></div>
-        <div id="gt-others"></div>
-      </section>
-
-      <!-- ---------------- Wallpapers ---------------- -->
-      <section data-pane="wallpapers" hidden>
-        <h1>Wallpapers</h1>
-        <p class="note">Each theme has its own wallpapers. Switching to a theme shows the starred one (click ☆ on a wallpaper, here or in the picker), or its first;
-          a theme with none leaves your desktop alone.</p>
-        <div class="row">
-          <div><div class="title">Theme</div><div class="sub" id="wp-sub"></div></div>
-          <select id="wp-theme" class="select"></select>
-        </div>
-        <div class="actions">
-          <button id="wp-add" class="btn">Add images…</button>
-          <button id="wp-next" class="btn">Next wallpaper</button>
-        </div>
-        <div id="wp-grid" class="wp-grid"></div>
-        <div class="row">
-          <div><div class="title">This theme's wallpaper folder <span class="sub" id="wp-size"></span></div><div class="sub path" id="wp-dir"></div></div>
-          <button id="wp-reveal" class="btn">Show in Finder</button>
-        </div>
-        <h2>Library</h2>
-        <p class="note">Pictures kept for any theme, in one folder. Add one to a theme only if you want to.
-          Palette never deletes them on its own: remove what you don't need here, or tidy the folder in Finder.</p>
-        <div class="row">
-          <div><div class="title">Your library <span class="sub" id="lib-sub"></span></div><div class="sub path" id="lib-dir"></div></div>
-          <button id="lib-add" class="btn">Add images…</button>
-          <button id="lib-reveal" class="btn">Show in Finder</button>
-        </div>
-        <div id="lib-grid"></div>
-        <div id="lib-act" class="plan lib-act" hidden></div>
-        <h3>Get from a link</h3>
-        <div class="row">
-          <div style="flex:1"><input id="gl-url" class="search" type="text" placeholder="A GitHub repo or folder, or a picture's link" spellcheck="false" autocomplete="off"></div>
-          <button id="gl-go" class="btn">Look</button>
-        </div>
-        <div id="gl-out" class="plan gl" hidden></div>
-        <h2>Make wallpapers</h2>
-        <div class="row wrap">
-          <div><div class="title">Recolour to this theme</div><div class="sub">A copy of each picked image, painted in the theme's colours</div></div>
-          <select id="wp-engine" class="select" title="Which program recolours" hidden>
-            <option value="palette">Palette</option>
-            <option value="gowall">gowall</option>
-          </select>
-          <select id="wp-strength" class="select" title="How far the picture is pulled towards the theme">
-            <option value="subtle">Subtle</option>
-            <option value="balanced" selected>Balanced</option>
-            <option value="strong">Strong</option>
-          </select>
-          <button id="wp-recolour" class="btn">Recolour…</button>
-        </div>
-        <div class="row wrap">
-          <div><div class="title">Generate</div><div class="sub">Paints a new wallpaper from the theme's colours</div></div>
-          <select id="wp-style" class="select">
-            <option value="gradient">Gradient</option>
-            <option value="mesh">Mesh</option>
-            <option value="waves">Waves</option>
-            <option value="topo">Topographic</option>
-            <option value="geometric">Geometric</option>
-            <option value="grain">Dot grain</option>
-          </select>
-          <button id="wp-generate" class="btn">Generate</button>
-          <button id="wp-variant" class="btn" title="Paint another variant of this style">Another</button>
-        </div>
-        <h2>New theme</h2>
-        <div class="row">
-          <div><div class="title">New theme from a wallpaper</div><div class="sub">Works out a theme from a picture's colours, with the picture as its wallpaper</div></div>
-          <button id="nt-pick" class="btn">Choose picture…</button>
-        </div>
-        <div id="nt-draft" class="plan nt" hidden></div>
-      </section>
-
-      <!-- ---------------- Colours ---------------- -->
-      <section data-pane="colours" hidden>
-        <h1>Colours</h1>
-        <p class="note">Change any colour of a theme. Your changes sit on top of the theme's own colours, so
-          Reset always brings the original back. If it's the active theme, every app updates as you go.</p>
-        <div class="row">
-          <div><div class="title">Theme</div><div class="sub" id="co-sub"></div></div>
-          <select id="co-theme" class="select"></select>
-        </div>
-        <label class="co-withfix"><input id="co-withfix" type="checkbox" checked> Preview with Palette's readability fixes (what your apps get)</label>
-        <div id="co-preview" class="co-preview"></div>
-        <h2>Readability</h2>
-        <div id="co-check"></div>
-        <h2>Every colour</h2>
-        <p class="note">Click a swatch for the colour wheel (and the eyedropper), or type a hex code.
-          <span class="co-mark"></span> marks a colour you changed.</p>
-        <div id="co-grid"></div>
-        <div class="actions">
-          <button id="co-reset" class="btn danger">Reset all to the original</button>
-        </div>
-      </section>
-
-      <!-- ---------------- Get the tools ---------------- -->
-      <section data-pane="tools" hidden>
-        <h1>Get the tools</h1>
-        <p class="note">The programs Palette themes but doesn't ship. Palette never installs anything itself:
-          copy a command, paste it into Terminal, and it runs there, where you can see it.</p>
-        <div id="tools"></div>
-      </section>
-
-      <!-- ---------------- Setup ---------------- -->
-      <section data-pane="setup" hidden>
-        <h1>Setup</h1>
-        <div class="row">
-          <div><div class="title">Set up all apps</div><div class="sub">Adds Palette's line to each switched-on app's config (backed up first), then reloads them</div></div>
-          <button id="setup" class="btn">Set up</button>
-        </div>
-        <div class="row">
-          <div><div class="title">Re-apply the theme</div><div class="sub">Renders the current theme again (after editing starship.toml, say)</div></div>
-          <button id="refresh" class="btn">Re-apply</button>
-        </div>
-        <div class="row">
-          <div><div class="title">Remove Palette from all configs</div><div class="sub">Every app back exactly as before Palette; your themes and wallpapers stay. Obsidian keeps Palette's colours until you reopen it (or switch off Settings → Appearance → CSS snippets → palette)</div></div>
-          <button id="remove-all" class="btn danger">Remove…</button>
-        </div>
-        <h2>Check</h2>
-        <div class="row">
-          <div><div class="title">Check setup</div><div class="sub">Is every app installed, hooked up and up to date?</div></div>
-          <button id="check" class="btn">Check</button>
-        </div>
-        <p class="note legend">Every app Palette can theme: <b class="s ok">✓</b> themed · <b class="s off">–</b> off or not installed.
-          <b class="s info">ⓘ</b> notes are for information; <b class="s fix">!</b> needs you.</p>
-        <div id="check-out" class="checks"></div>
-        <div class="row">
-          <div><div class="title">What apps show</div><div class="sub">Reads back from each running app whether it shows the current theme: the bar's colours, Rex, Zed, VSCodium, Herdr, Orca, light/dark. Changes nothing</div></div>
-          <button id="verify" class="btn">Verify</button>
-        </div>
-        <div id="verify-out" class="checks"></div>
-      </section>
-
-      <!-- ---------------- Move ---------------- -->
-      <section data-pane="move" hidden>
-        <h1 id="move-title">Move to another Mac</h1>
-        <p class="note">Export makes a plain folder with your themes and settings (and, if you like,
-          wallpapers and app configs). Copy it over with <span id="move-how">AirDrop, </span>a USB stick or a private git repo,
-          then Import it on the other <span id="move-other">Mac</span>.</p>
-        <h2>Export</h2>
-        <label class="row">
-          <div><div class="title">Include wallpapers</div><div class="sub">Every theme's backgrounds</div></div>
-          <input id="exp-walls" type="checkbox" class="switch">
-        </label>
-        <label class="row">
-          <div><div class="title">Include the wallpaper library</div><div class="sub">Every picture in Wallpapers → Library (can be large; off unless sync.toml says <code>library = true</code>)</div></div>
-          <input id="exp-library" type="checkbox" class="switch">
-        </label>
-        <label class="row">
-          <div><div class="title">Include app configs</div><div class="sub" id="configs-sub"></div></div>
-          <input id="exp-configs" type="checkbox" class="switch">
-        </label>
-        <div class="row">
-          <div><div class="title">Export</div><div class="sub">Choose a folder; a "Palette Export" folder is made inside it</div></div>
-          <button id="export" class="btn">Export…</button>
-        </div>
-        <h2>Import</h2>
-        <div class="row">
-          <div><div class="title">Import</div><div class="sub">Choose a Palette Export folder; you'll see what changes before anything does</div></div>
-          <button id="import" class="btn">Import…</button>
-        </div>
-        <div id="import-plan" class="plan" hidden></div>
-      </section>
-
-      <!-- ---------------- General ---------------- -->
-      <section data-pane="general" hidden>
-        <h1>General</h1>
-        <p id="version-line" class="label"></p>
-        <div class="row">
-          <div><div class="title">Quick switch shortcut</div><div class="sub">Opens the quick-switch overlay from anywhere</div></div>
-          <span id="hotkey" class="keycap"></span>
-          <button id="record" class="btn">Change…</button>
-        </div>
-        <div id="hotkey-linux" class="row" hidden>
-          <div><div class="title">Quick switch shortcut</div><div class="sub">Your desktop runs it: apps can't grab keys on Wayland. Set it up once:</div>
-            <pre id="hotkey-hint" class="hint"></pre></div>
-          <button id="hotkey-copy" class="btn">Copy</button>
-        </div>
-        <div class="row">
-          <div><div class="title">Menu bar click opens</div><div class="sub">The bar's theme pill opens the same (the quick switcher for the menu). Right-click the icon for the menu any time</div></div>
-          <select id="menu-click" class="select">
-            <option value="menu">Menu</option>
-            <option value="picker">Picker</option>
-            <option value="quick-switcher">Quick switcher</option>
-          </select>
-        </div>
-        <div class="row">
-          <div><div class="title">Opening Palette again shows</div><div class="sub">While it runs: clicking Palette in Applications or the Dock, Spotlight, or <code>open -a Palette</code></div></div>
-          <select id="reopen" class="select">
-            <option value="picker">Picker</option>
-            <option value="settings">Settings</option>
-            <option value="quick-switcher">Quick switcher</option>
-          </select>
-        </div>
-        <div class="row">
-          <div><div class="title">Windows</div><div class="sub">Less memory on demand: windows open in about a second and close a minute after hiding. On demand keeps the quick switcher ready; Everything on demand doesn't</div></div>
-          <select id="app-windows" class="select">
-            <option value="ready">Keep ready</option>
-            <option value="on-demand">Load on demand</option>
-            <option value="all-on-demand">Everything on demand</option>
-          </select>
-        </div>
-        <label class="row" id="idle-settings-row">
-          <div><div class="title">Close Settings when idle</div><div class="sub">On demand: close this window after 10 minutes without focus, even while it's open (say, on another workspace). Changes are already saved</div></div>
-          <input id="idle-settings" type="checkbox" class="switch">
-        </label>
-        <label class="row">
-          <div><div class="title">Monochrome themes: spaced greys</div><div class="sub">In themes whose terminal colours are all grey (ash, frost), spread them apart in lightness so a diff's red and green, or ls's blue and cyan, never look the same</div></div>
-          <input id="mono-greys" type="checkbox" class="switch">
-        </label>
-        <label class="row">
-          <div><div class="title">Monochrome themes: a faint tint</div><div class="sub">Give those terminal colours a hint of the theme's own hue, red nudged warm and green cool, so diffs read as diffs. Off keeps them grey</div></div>
-          <input id="mono-tint" type="checkbox" class="switch">
-        </label>
-        <div class="row">
-          <div><div class="title">Keep a log</div><div class="sub">One line per theme switch (time, theme, what failed) in palette.log, on this Mac only. For when something looks odd</div></div>
-          <div style="display:flex;gap:8px;align-items:center"><button id="log-show" class="btn">Show</button><input id="log-on" type="checkbox" class="switch"></div>
-        </div>
-        <label class="row">
-          <div><div class="title">Open at login</div><div class="sub">Starts quietly in the menu bar</div></div>
-          <input id="login" type="checkbox" class="switch">
-        </label>
-        <div class="row">
-          <div><div class="title">Welcome tour</div><div class="sub">The five-step introduction from the first launch</div></div>
-          <button id="tour" class="btn">Show</button>
-        </div>
-        <div class="row">
-          <div><div class="title">Command-line tool</div><div class="sub" id="cli-sub"></div></div>
-          <button id="cli" class="btn">Install</button>
-        </div>
-        <div class="row callout">
-          <div><div class="title">Everything here is also a terminal command</div>
-            <div class="sub">Run <code>palette help</code> (or <code>palette &lt;command&gt; --help</code>) to see them all.</div></div>
-          <button id="copy-help" class="btn">Copy</button>
-        </div>
-      </section>
-
-      <!-- ---------------- Desktop: bar, windows, borders (desktop.* in desktop.js) ---------------- -->
-      <section data-pane="bar" hidden>
-        <h1>Bar</h1>
-        <p class="note">Your SketchyBar, built from pills, at its real size. Drag items or whole pills, add from the tray below,
-          click one to change it, and press Apply. Colours follow the theme.</p>
-        <div id="dk-bar"></div>
-      </section>
-      <section data-pane="windows" hidden>
-        <h1>Windows</h1>
-        <p class="note">AeroSpace's gaps, layout, workspaces, app rules and keyboard shortcuts. Palette changes
-          these key by key in your aerospace.toml; comments and everything else stay as you wrote them.</p>
-        <div id="dk-windows"></div>
-      </section>
-      <section data-pane="borders" hidden>
-        <h1>Borders</h1>
-        <p class="note">The coloured outline JankyBorders draws around windows. Changes show straight away.</p>
-        <div id="dk-borders"></div>
-      </section>
-      <section data-pane="prompt" hidden>
-        <h1>Prompt</h1>
-        <p class="note">Your Starship prompt, built from coloured blocks. Palette changes your starship.toml key by
-          key; other settings and comments stay. Colours follow the theme.</p>
-        <div id="dk-prompt"></div>
-      </section>
-      <section data-pane="macos" hidden>
-        <h1>Dock &amp; menu bar</h1>
-        <p class="note">macOS's own settings, the same switches as in System Settings. They change straight away,
-          and switching back is the same switch.</p>
-        <div id="dk-macos"></div>
-      </section>
-
-      <!-- ---------------- Where things are ---------------- -->
-      <section data-pane="guide" hidden>
-        <h1>Where things are</h1>
-        <p class="note">Each look setting lives next to what it changes. Click a place to go there; every one is also a terminal command.</p>
-        <h2>See-through windows (glass)</h2>
-        <div class="guide">
-          <div><span>How see-through each app is: Ghostty, kitty, Alacritty, WezTerm, Dispatch, EasyPlots, Habit Tracker</span><button class="link" data-go="apps">Apps → that app's Glass</button><code>palette glass &lt;app&gt;</code></div>
-          <div class="mac-only"><span>Zed: opaque, blurred or clear glass, and how much</span><button class="link" data-go="apps">Apps → Zed</button><code>palette zed clear</code></div>
-          <div><span>How much text is lifted to read on glass, per theme</span><button class="link" data-go="mine">My themes → Glass lift (Colours shows what it lifts)</button><code>palette check &lt;theme&gt; --glass-lift auto|0-100</code></div>
-          <div><span>Obsidian: an accent ring on the active pane, the others faded</span><button class="link" data-go="apps">Apps → Obsidian</button><code>palette obsidian</code></div>
-          <div class="mac-only"><span>Everything solid and plainer, for speed</span><button class="link" data-go="apps">Apps → Performance (also the menu bar menu)</button><code>palette performance</code></div>
-        </div>
-        <h2>Colours</h2>
-        <div class="guide">
-          <div><span>How hard Palette fixes faint colours: Off, Minimal, Strong; a theme left as its author made it</span><button class="link" data-go="colours">Colours → Readability fixes</button><code>palette check --level, --original</code></div>
-          <div><span>Change a theme's colours, or undo your changes</span><button class="link" data-go="colours">Colours</button><code>palette colours</code></div>
-          <div><span>How a theme works in terminals, editors, lists and Palette's windows</span><button class="link" data-go="colours">Colours → each kind of app</button><code>palette check --app</code></div>
-          <div><span>Grey themes (ash, frost): greys spaced apart, a faint tint</span><button class="link" data-go="general">General → Monochrome themes</button><code>palette check --greys, --tint</code></div>
-        </div>
-        <h2>Themes and switching</h2>
-        <div class="guide">
-          <div><span>★ favourites, and whether Next steps through only them</span><button class="link" data-go="mine">My themes → Next theme: favourites only</button><code>palette fav</code></div>
-          <div><span>Show a theme by another name (the folder keeps its own)</span><button class="link" data-go="mine">My themes → ✎ next to the name</button><code>palette rename &lt;theme&gt; &lt;name&gt;</code></div>
-          <div class="mac-only"><span>Scroll on the bar's theme pill to switch theme</span><button class="link" data-go="bar">Bar → Scroll on it to switch theme (beside Palette's theme pill)</button><code>palette fav scroll on|off</code></div>
-          <div><span>A day theme and a night theme</span><button class="link" data-go="schedule">Schedule</button><code>palette schedule</code></div>
-          <div><span>The quick switch shortcut; what a menu bar click opens; what opening Palette again shows</span><button class="link" data-go="general">General → Quick switch shortcut, Menu bar click opens, Opening Palette again shows</button><code>palette hotkey, palette ui --click, palette ui --reopen</code></div>
-          <div><span>More themes from the community</span><button class="link" data-go="themes">Get themes</button><code>palette catalog, palette install</code></div>
-        </div>
-        <h2>Wallpapers</h2>
-        <div class="guide">
-          <div><span>Pick, add, recolour or generate wallpapers</span><button class="link" data-go="wallpapers">Wallpapers</button><code>palette bg</code></div>
-          <div><span>A new theme from a picture</span><button class="link" data-go="wallpapers">Wallpapers → New theme from a wallpaper</button><code>palette new</code></div>
-        </div>
-        <h2>Desktop (Mac)</h2>
-        <div class="guide">
-          <div class="mac-only"><span>SketchyBar: pills, items, colours</span><button class="link" data-go="bar">Bar</button><code>palette desktop bar</code></div>
-          <div class="mac-only"><span>AeroSpace: gaps, layout, keyboard shortcuts</span><button class="link" data-go="windows">Windows</button><code>palette desktop windows</code></div>
-          <div class="mac-only"><span>JankyBorders: width, glow, colours</span><button class="link" data-go="borders">Borders</button><code>palette desktop borders</code></div>
-          <div><span>Starship prompt</span><button class="link" data-go="prompt">Prompt</button><code>palette desktop prompt</code></div>
-          <div class="mac-only"><span>Dock and menu bar hiding</span><button class="link" data-go="macos">Dock &amp; menu bar</button><code>palette desktop macos</code></div>
-        </div>
-        <h2>Apps, setup and this Mac</h2>
-        <div class="guide">
-          <div><span>Which apps follow the theme</span><button class="link" data-go="apps">Apps</button><code>palette apps</code></div>
-          <div><span>Point your apps at Palette, take it out again, check everything is wired</span><button class="link" data-go="setup">Setup</button><code>palette init, palette init --remove, palette doctor</code></div>
-          <div class="mac-only"><span>Install SketchyBar, JankyBorders, AeroSpace with starter configs</span><button class="link" data-go="tools">Get the tools</button><code>palette tools</code></div>
-          <div><span>Copy your setup to another Mac</span><button class="link" data-go="move">Move to another Mac</button><code>palette export, palette import</code></div>
-          <div><span>How long Palette's windows stay loaded (memory)</span><button class="link" data-go="general">General → Windows</button><code>palette ui --windows</code></div>
-          <div><span>A log of theme switches, for when something looks odd</span><button class="link" data-go="general">General → Keep a log</button><code>palette log</code></div>
-        </div>
-        <h2>Keyboard</h2>
-        <p class="note">Settings works without the mouse. Letters and numbers do nothing while you type in a box; press ? any time for this list.</p>
-        <div class="guide keys-guide">
-          <div><span>Go to a tab: Apps, My themes, Get themes, Wallpapers, Colours, Get the tools, Setup, Move to another Mac, General, Schedule</span><kbd>1 … 9, 0</kbd></div>
-          <div class="mac-only"><span>Windows, Bar, Borders, Prompt, Dock &amp; menu bar</span><kbd>W  B  J  P  D</kbd></div>
-          <div><span>Where things are (this page)</span><kbd>H</kbd></div>
-          <div><span>Previous / next tab</span><kbd>⌘[  ⌘]</kbd></div>
-          <div><span>Through the tabs (in the list); setting to setting on a page; through the themes on My themes</span><kbd>↑ ↓</kbd></div>
-          <div><span>Leave a box, menu or control, so letters and numbers are shortcuts again</span><kbd>Esc</kbd></div>
-          <div><span>From the page to the tab list, and back</span><kbd>← →</kbd></div>
-          <div><span>My themes: use the chosen theme, star it</span><kbd>↩  F</kbd></div>
-          <div><span>Search (My themes, Get themes), or the theme menu (Colours, Wallpapers)</span><kbd>/  ⌘F</kbd></div>
-          <div><span>All shortcuts (Esc closes the list)</span><kbd>?</kbd></div>
-          <div><span>Close Settings</span><kbd>⌘W</kbd></div>
-        </div>
-      </section>
-      <section data-pane="schedule" hidden>
-        <h1>Schedule</h1>
-        <p class="note">A day theme from sunrise and a night theme from sunset, worked out on this Mac. No network and no Location permission.</p>
-        <label class="row">
-          <div><div class="title">Switch by time of day</div><div class="sub" id="sc-status">Off</div></div>
-          <input id="sc-on" type="checkbox" class="switch">
-        </label>
-        <div class="row">
-          <div><div class="title">Day theme</div></div>
-          <select id="sc-day" class="select"></select>
-        </div>
-        <div class="row">
-          <div><div class="title">Night theme</div></div>
-          <select id="sc-night" class="select"></select>
-        </div>
-        <div class="row">
-          <div><div class="title">Day bar</div><div class="sub">A saved bar (Bar page) from the same time as the day theme</div></div>
-          <select id="sc-day-bar" class="select"></select>
-        </div>
-        <div class="row">
-          <div><div class="title">Night bar</div><div class="sub">Switched with the night theme. Choose one by hand and it stays until the next switch</div></div>
-          <select id="sc-night-bar" class="select"></select>
-        </div>
-        <div class="row">
-          <div><div class="title">Switch at</div></div>
-          <select id="sc-mode" class="select">
-            <option value="sun">Sunrise and sunset</option>
-            <option value="fixed">Fixed times</option>
-          </select>
-        </div>
-        <div id="sc-sun">
-          <div class="row nested">
-            <div><div class="title">City</div><div class="sub" id="sc-place"></div></div>
-            <button id="sc-suggest" class="btn" hidden></button>
+        <!-- ---------------- Welcome (first launch; General → Welcome tour) ---------------- -->
+        <section data-pane="welcome" class="page" hidden>
+          <div class="steps" id="wl-dots"></div>
+          <div id="wl-body"></div>
+          <div class="wl-nav">
+            <button id="wl-skip" class="btn ghost">Skip the tour</button>
+            <span class="spacer"></span>
+            <button id="wl-back" class="btn">Back</button>
+            <button id="wl-next" class="btn primary">Next</button>
           </div>
-          <div class="sc-find">
-            <input id="sc-q" class="search" type="text" placeholder="Search cities (Singapore, London, Tokyo…)" autocomplete="off" spellcheck="false">
-            <select id="sc-cities" class="select" size="5"></select>
+        </section>
+
+        <!-- ---------------- Apps ---------------- -->
+        <section data-pane="apps" class="page" data-title="Apps">
+          <header class="settings-head"><div>
+            <h1>Themed apps</h1>
+            <p class="settings-desc">Everything is on by default. Switch an app off to keep its own look:
+              Palette takes its line out of that app's config (backed up first) and restores it.</p>
+          </div></header>
+          <div id="apps" aria-live="polite"></div>
+          <p class="note">Not listed: fastfetch, ls, git and other plain command-line tools. They use
+            your terminal's 16 colours, so they follow the terminal they run in: pin that terminal to
+            keep them on one theme.</p>
+        </section>
+
+        <!-- ---------------- My themes ---------------- -->
+        <section data-pane="mine" class="page" data-title="My themes" data-own-search="#mine-search">
+          <header class="settings-head"><div>
+            <h1>My themes</h1>
+            <p class="settings-desc">Every theme you have. Star up to ten favourites: they come first in the picker,
+              the quick switcher and the menu (also <code>palette fav</code>).</p>
+          </div></header>
+          <h2>Switching</h2>
+          <label class="row">
+            <div><div class="title">Next theme: favourites only</div><div class="sub">Tray Next, the bar pill's scroll and <code>palette next</code> step through your starred themes (all themes while you have none)</div></div>
+            <input id="favs-only" type="checkbox" class="switch">
+          </label>
+          <h2>Themes</h2>
+          <div class="toolbar">
+            <div class="search grow"><span class="ic" data-icon="search"></span>
+              <input id="mine-search" class="field" type="search" placeholder="Search: a name, or warm, dark, blue…" autocomplete="off" spellcheck="false" aria-label="Search your themes"></div>
+            <select id="mine-kind" class="field select" title="Which themes to show" aria-label="Which themes to show">
+              <option value="">All</option>
+              <option value="installed">Installed</option>
+              <option value="yours">Yours</option>
+              <option value="edited">Edited</option>
+              <option value="bundled">Bundled</option>
+            </select>
           </div>
-          <div class="row nested">
-            <div><div class="title">Or type coordinates</div><div class="sub">Latitude (north +) and longitude (east +)</div></div>
-            <input id="sc-lat" class="search sc-num" type="text" inputmode="decimal" placeholder="1.35" spellcheck="false">
-            <input id="sc-lon" class="search sc-num" type="text" inputmode="decimal" placeholder="103.82" spellcheck="false">
+          <div class="toolbar-foot"><span id="mine-count" class="count-line"></span></div>
+          <div id="mine" class="rows-list" role="list" aria-label="Your themes"></div>
+        </section>
+
+        <!-- ---------------- Get themes ---------------- -->
+        <section data-pane="themes" class="page" data-title="Get themes" data-own-search="#gt-search">
+          <header class="settings-head"><div>
+            <h1>Get themes</h1>
+            <p class="settings-desc">Community themes made for Omarchy; they work here too, wallpapers included.
+              The list is built in, so browsing stays offline; Install downloads that one theme.</p>
+          </div></header>
+          <p class="note">With the Rex app on this Mac, its own themes are listed too ("by Rex", read from the app).
+            Palette takes only a theme's colours, wallpapers and preview, never config files or scripts.</p>
+          <div class="toolbar gt-bar">
+            <div class="search grow"><span class="ic" data-icon="search"></span>
+              <input id="gt-search" class="field" type="search" placeholder="Search: a name, or warm, dark, blue…" autocomplete="off" spellcheck="false" aria-label="Search community themes"></div>
+            <select id="gt-filter" class="field select" aria-label="Which themes to show">
+              <option value="">All</option>
+              <option value="colourful">Colourful</option>
+              <option value="muted">Muted</option>
+              <option value="monochrome">Monochrome</option>
+              <option value="light">Light</option>
+              <option value="installed">Installed</option>
+              <option value="rex">From Rex</option>
+            </select>
+            <button id="gt-sheet" class="btn" title="Every theme here as made and with Palette's fixes, side by side, on one page in your browser (offline; also palette catalog --sheet)">Inspection sheet</button>
           </div>
-        </div>
-        <div id="sc-fixed" hidden>
-          <div class="row nested">
-            <div><div class="title">Day starts</div></div>
-            <input id="sc-day-at" class="select" type="time">
+          <div id="gt-grid" class="gt-grid"></div>
+          <h2>From a link</h2>
+          <div class="row">
+            <div><input id="gt-url" class="field" type="text" placeholder="https://github.com/someone/omarchy-something-theme" spellcheck="false" aria-label="Link to an Omarchy theme on GitHub"></div>
+            <button id="gt-install-url" class="btn">Install</button>
           </div>
-          <div class="row nested">
-            <div><div class="title">Night starts</div></div>
-            <input id="sc-night-at" class="select" type="time">
+          <div id="gt-offer" class="plan" hidden></div>
+          <div id="gt-others"></div>
+        </section>
+
+        <!-- ---------------- Wallpapers ---------------- -->
+        <section data-pane="wallpapers" class="page" data-title="Wallpapers">
+          <header class="settings-head"><div>
+            <h1>Wallpapers</h1>
+            <p class="settings-desc">Each theme has its own wallpapers. Switching to a theme shows its starred one, or its first;
+              a theme with none leaves your desktop alone.</p>
+          </div></header>
+          <h2>This theme's wallpapers</h2>
+          <div class="row">
+            <div><div class="title">Theme</div><div class="sub" id="wp-sub"></div></div>
+            <select id="wp-theme" class="field select" aria-label="Theme whose wallpapers to show"></select>
           </div>
-        </div>
-        <div class="row">
-          <div><div class="title">Today</div><div class="sub" id="sc-today">-</div></div>
-        </div>
-        <div class="row">
-          <div><div class="title">Next change</div><div class="sub" id="sc-next">-</div></div>
-        </div>
-        <div class="row">
-          <div><div class="title">Your choice wins until the next change</div><div class="sub">If you pick another theme by hand, Palette leaves it alone until the next sunrise or sunset</div></div>
-        </div>
-      </section>
-    </main>
+          <div class="row">
+            <div><div class="title">This theme's wallpaper folder <span class="sub" id="wp-size"></span></div><div class="sub path" id="wp-dir"></div></div>
+            <button id="wp-reveal" class="btn">Show in Finder</button>
+          </div>
+          <div class="actions">
+            <button id="wp-add" class="btn">Add images…</button>
+            <button id="wp-next" class="btn">Next wallpaper</button>
+          </div>
+          <div id="wp-grid" class="wp-grid"></div>
+          <h2>Library</h2>
+          <div class="row">
+            <div><div class="title">Your library <span class="sub" id="lib-sub"></span></div><div class="sub path" id="lib-dir"></div></div>
+            <button id="lib-add" class="btn">Add images…</button>
+            <button id="lib-reveal" class="btn">Show in Finder</button>
+          </div>
+          <p class="note">Pictures kept for any theme, in one folder. Add one to a theme only if you want to.
+            Palette never deletes them on its own: remove what you don't need here, or tidy the folder in Finder.</p>
+          <div id="lib-grid"></div>
+          <div id="lib-act" class="plan lib-act" hidden></div>
+          <h2>Get from a link</h2>
+          <div class="row">
+            <div><input id="gl-url" class="field" type="text" placeholder="A GitHub repo or folder, or a picture's link" spellcheck="false" autocomplete="off" aria-label="Link to pictures"></div>
+            <button id="gl-go" class="btn">Look</button>
+          </div>
+          <div id="gl-out" class="plan gl" hidden></div>
+          <h2>Make wallpapers</h2>
+          <div class="row wrap">
+            <div><div class="title">Recolour to this theme</div><div class="sub">A copy of each picked image, painted in the theme's colours</div></div>
+            <div class="controls">
+              <select id="wp-engine" class="field select" title="Which program recolours" aria-label="Which program recolours" hidden>
+                <option value="palette">Palette</option>
+                <option value="gowall">gowall</option>
+              </select>
+              <select id="wp-strength" class="field select" title="How far the picture is pulled towards the theme" aria-label="Strength">
+                <option value="subtle">Subtle</option>
+                <option value="balanced" selected>Balanced</option>
+                <option value="strong">Strong</option>
+              </select>
+              <button id="wp-recolour" class="btn">Recolour…</button>
+            </div>
+          </div>
+          <div class="row wrap">
+            <div><div class="title">Generate</div><div class="sub">Paints a new wallpaper from the theme's colours</div></div>
+            <div class="controls">
+              <select id="wp-style" class="field select" aria-label="Style">
+                <option value="gradient">Gradient</option>
+                <option value="mesh">Mesh</option>
+                <option value="waves">Waves</option>
+                <option value="topo">Topographic</option>
+                <option value="geometric">Geometric</option>
+                <option value="grain">Dot grain</option>
+              </select>
+              <button id="wp-generate" class="btn">Generate</button>
+              <button id="wp-variant" class="btn" title="Paint another variant of this style">Another</button>
+            </div>
+          </div>
+          <h2>New theme</h2>
+          <div class="row">
+            <div><div class="title">New theme from a wallpaper</div><div class="sub">Works out a theme from a picture's colours, with the picture as its wallpaper</div></div>
+            <button id="nt-pick" class="btn">Choose picture…</button>
+          </div>
+          <div id="nt-draft" class="plan nt" hidden></div>
+        </section>
+
+        <!-- ---------------- Colours ---------------- -->
+        <section data-pane="colours" class="page" data-title="Colours">
+          <header class="settings-head"><div>
+            <h1>Colours</h1>
+            <p class="settings-desc">Change any colour of a theme. Your changes sit on top of the theme's own colours, so
+              Reset always brings the original back. If it's the active theme, every app updates as you go.</p>
+          </div></header>
+          <div class="row">
+            <div><div class="title">Theme</div><div class="sub" id="co-sub"></div></div>
+            <select id="co-theme" class="field select" aria-label="Theme to edit"></select>
+          </div>
+          <label class="check co-withfix"><input id="co-withfix" type="checkbox" checked> Preview with Palette's readability fixes (what your apps get)</label>
+          <div id="co-preview" class="co-preview"></div>
+          <h2>Readability</h2>
+          <div id="co-check"></div>
+          <h2>Every colour</h2>
+          <p class="note">Click a swatch for the colour wheel (and the eyedropper), or type a hex code.
+            <span class="co-mark"></span> marks a colour you changed.</p>
+          <div id="co-grid"></div>
+          <h2 class="danger-title">Reset</h2>
+          <div class="row danger-zone">
+            <div><div class="title">Reset all to the original</div><div class="sub">Every colour you changed in this theme goes back to its author's</div></div>
+            <button id="co-reset" class="btn danger">Reset all</button>
+          </div>
+        </section>
+
+        <!-- ---------------- Get the tools ---------------- -->
+        <section data-pane="tools" class="page" data-title="Get the tools">
+          <header class="settings-head"><div>
+            <h1>Get the tools</h1>
+            <p class="settings-desc">The programs Palette themes but doesn't ship. Palette never installs anything itself:
+              copy a command, paste it into Terminal, and it runs there, where you can see it.</p>
+          </div></header>
+          <div id="tools"></div>
+        </section>
+
+        <!-- ---------------- Setup ---------------- -->
+        <section data-pane="setup" class="page" data-title="Setup">
+          <header class="settings-head"><div>
+            <h1>Setup</h1>
+            <p class="settings-desc">Point your apps at Palette, apply the theme again, and check that everything is wired.</p>
+          </div></header>
+          <h2>Apps</h2>
+          <div class="row">
+            <div><div class="title">Set up all apps</div><div class="sub">Adds Palette's line to each switched-on app's config (backed up first), then reloads them</div></div>
+            <button id="setup" class="btn primary">Set up</button>
+          </div>
+          <div class="row">
+            <div><div class="title">Re-apply the theme</div><div class="sub">Renders the current theme again (after editing starship.toml, say)</div></div>
+            <button id="refresh" class="btn">Re-apply</button>
+          </div>
+          <h2>Check</h2>
+          <div class="row">
+            <div><div class="title">Check setup</div><div class="sub">Is every app installed, hooked up and up to date?</div></div>
+            <button id="check" class="btn">Check</button>
+          </div>
+          <p class="note legend">Every app Palette can theme:
+            <span class="mark ok"><span class="ic" data-icon="circle-check" data-size="12"></span> themed</span>
+            <span class="mark off"><span class="ic" data-icon="minus" data-size="12"></span> off or not installed</span>
+            <span class="mark info"><span class="ic" data-icon="info" data-size="12"></span> for information</span>
+            <span class="mark fix"><span class="ic" data-icon="circle-alert" data-size="12"></span> needs you</span></p>
+          <div id="check-out" class="checks" aria-live="polite"></div>
+          <div class="row">
+            <div><div class="title">What apps show</div><div class="sub">Reads back from each running app whether it shows the current theme: the bar's colours, Rex, Zed, VSCodium, Herdr, Orca, light/dark. Changes nothing</div></div>
+            <button id="verify" class="btn">Verify</button>
+          </div>
+          <div id="verify-out" class="checks" aria-live="polite"></div>
+          <h2 class="danger-title">Remove</h2>
+          <div class="row danger-zone">
+            <div><div class="title">Remove Palette from all configs</div><div class="sub">Every app back exactly as before Palette; your themes and wallpapers stay. Obsidian keeps Palette's colours until you reopen it (or switch off Settings → Appearance → CSS snippets → palette)</div></div>
+            <button id="remove-all" class="btn danger">Remove…</button>
+          </div>
+        </section>
+
+        <!-- ---------------- Move ---------------- -->
+        <section data-pane="move" class="page" data-title="Move to another Mac">
+          <header class="settings-head"><div>
+            <h1 id="move-title">Move to another Mac</h1>
+            <p class="settings-desc">Export makes a plain folder with your themes and settings (and, if you like,
+              wallpapers and app configs). Copy it over with <span id="move-how">AirDrop, </span>a USB stick or a private git repo,
+              then Import it on the other <span id="move-other">Mac</span>.</p>
+          </div></header>
+          <h2>Export</h2>
+          <label class="row">
+            <div><div class="title">Include wallpapers</div><div class="sub">Every theme's backgrounds</div></div>
+            <input id="exp-walls" type="checkbox" class="switch">
+          </label>
+          <label class="row">
+            <div><div class="title">Include the wallpaper library</div><div class="sub">Every picture in Wallpapers → Library (can be large; off unless sync.toml says <code>library = true</code>)</div></div>
+            <input id="exp-library" type="checkbox" class="switch">
+          </label>
+          <label class="row">
+            <div><div class="title">Include app configs</div><div class="sub" id="configs-sub"></div></div>
+            <input id="exp-configs" type="checkbox" class="switch">
+          </label>
+          <div class="row">
+            <div><div class="title">Export</div><div class="sub">Choose a folder; a "Palette Export" folder is made inside it</div></div>
+            <button id="export" class="btn primary">Export…</button>
+          </div>
+          <h2>Import</h2>
+          <div class="row">
+            <div><div class="title">Import</div><div class="sub">Choose a Palette Export folder; you'll see what changes before anything does</div></div>
+            <button id="import" class="btn">Import…</button>
+          </div>
+          <div id="import-plan" class="plan" hidden></div>
+        </section>
+
+        <!-- ---------------- General ---------------- -->
+        <section data-pane="general" class="page" data-title="General">
+          <header class="settings-head"><div>
+            <h1>General</h1>
+            <p class="settings-desc">How Palette opens, starts and behaves on this Mac.</p>
+          </div></header>
+          <h2>Opening Palette</h2>
+          <div class="row">
+            <div><div class="title">Quick switch shortcut</div><div class="sub">Opens the quick-switch overlay from anywhere</div></div>
+            <span id="hotkey" class="kbd keycap" aria-live="polite"></span>
+            <button id="record" class="btn">Change…</button>
+          </div>
+          <div id="hotkey-linux" class="row" hidden>
+            <div><div class="title">Quick switch shortcut</div><div class="sub">Your desktop runs it: apps can't grab keys on Wayland. Set it up once:</div>
+              <pre id="hotkey-hint" class="hint"></pre></div>
+            <button id="hotkey-copy" class="btn">Copy</button>
+          </div>
+          <div class="row">
+            <div><div class="title">Menu bar click opens</div><div class="sub">The bar's theme pill opens the same (the quick switcher for the menu). Right-click the icon for the menu any time</div></div>
+            <select id="menu-click" class="field select" aria-label="Menu bar click opens">
+              <option value="menu">Menu</option>
+              <option value="picker">Picker</option>
+              <option value="quick-switcher">Quick switcher</option>
+            </select>
+          </div>
+          <div class="row">
+            <div><div class="title">Opening Palette again shows</div><div class="sub">While it runs: clicking Palette in Applications or the Dock, Spotlight, or <code>open -a Palette</code></div></div>
+            <select id="reopen" class="field select" aria-label="Opening Palette again shows">
+              <option value="picker">Picker</option>
+              <option value="settings">Settings</option>
+              <option value="quick-switcher">Quick switcher</option>
+            </select>
+          </div>
+          <label class="row">
+            <div><div class="title">Open at login</div><div class="sub">Starts quietly in the menu bar</div></div>
+            <input id="login" type="checkbox" class="switch">
+          </label>
+          <h2>Memory</h2>
+          <div class="row">
+            <div><div class="title">Windows</div><div class="sub">Less memory on demand: windows open in about a second and close a minute after hiding. On demand keeps the quick switcher ready; Everything on demand doesn't</div></div>
+            <select id="app-windows" class="field select" aria-label="Windows">
+              <option value="ready">Keep ready</option>
+              <option value="on-demand">Load on demand</option>
+              <option value="all-on-demand">Everything on demand</option>
+            </select>
+          </div>
+          <label class="row nested" id="idle-settings-row">
+            <div><div class="title">Close Settings when idle</div><div class="sub">On demand: close this window after 10 minutes without focus, even while it's open (say, on another workspace). Changes are already saved</div></div>
+            <input id="idle-settings" type="checkbox" class="switch">
+          </label>
+          <h2>Monochrome themes</h2>
+          <label class="row">
+            <div><div class="title">Spaced greys</div><div class="sub">In themes whose terminal colours are all grey (ash, frost), spread them apart in lightness so a diff's red and green, or ls's blue and cyan, never look the same</div></div>
+            <input id="mono-greys" type="checkbox" class="switch">
+          </label>
+          <label class="row">
+            <div><div class="title">A faint tint</div><div class="sub">Give those terminal colours a hint of the theme's own hue, red nudged warm and green cool, so diffs read as diffs. Off keeps them grey</div></div>
+            <input id="mono-tint" type="checkbox" class="switch">
+          </label>
+          <h2>Help and diagnostics</h2>
+          <div class="row">
+            <div><div class="title">Keep a log</div><div class="sub">One line per theme switch (time, theme, what failed) in palette.log, on this Mac only. For when something looks odd</div></div>
+            <div class="controls"><button id="log-show" class="btn">Show</button><input id="log-on" type="checkbox" class="switch" aria-label="Keep a log"></div>
+          </div>
+          <div class="row">
+            <div><div class="title">Welcome tour</div><div class="sub">The five-step introduction from the first launch</div></div>
+            <button id="tour" class="btn">Show</button>
+          </div>
+          <h2>Command line</h2>
+          <div class="row">
+            <div><div class="title">Command-line tool</div><div class="sub" id="cli-sub"></div></div>
+            <button id="cli" class="btn">Install</button>
+          </div>
+          <div class="row">
+            <div><div class="title">Everything here is also a terminal command</div>
+              <div class="sub">Run <code>palette help</code> (or <code>palette &lt;command&gt; --help</code>) to see them all.</div></div>
+            <button id="copy-help" class="btn">Copy</button>
+          </div>
+          <p id="version-line" class="settings-status"></p>
+        </section>
+
+        <!-- ---------------- Schedule ---------------- -->
+        <section data-pane="schedule" class="page" data-title="Schedule">
+          <header class="settings-head"><div>
+            <h1>Schedule</h1>
+            <p class="settings-desc">A day theme from sunrise and a night theme from sunset, worked out on this Mac. No network and no Location permission.</p>
+          </div></header>
+          <label class="row">
+            <div><div class="title">Switch by time of day</div><div class="sub" id="sc-status">Off</div></div>
+            <input id="sc-on" type="checkbox" class="switch">
+          </label>
+          <h2>Themes</h2>
+          <div class="row">
+            <div><div class="title">Day theme</div></div>
+            <select id="sc-day" class="field select" aria-label="Day theme"></select>
+          </div>
+          <div class="row">
+            <div><div class="title">Night theme</div></div>
+            <select id="sc-night" class="field select" aria-label="Night theme"></select>
+          </div>
+          <div class="row">
+            <div><div class="title">Day bar</div><div class="sub">A saved bar (Bar page) from the same time as the day theme</div></div>
+            <select id="sc-day-bar" class="field select" aria-label="Day bar"></select>
+          </div>
+          <div class="row">
+            <div><div class="title">Night bar</div><div class="sub">Switched with the night theme. Choose one by hand and it stays until the next switch</div></div>
+            <select id="sc-night-bar" class="field select" aria-label="Night bar"></select>
+          </div>
+          <h2>When</h2>
+          <div class="row">
+            <div><div class="title">Switch at</div></div>
+            <select id="sc-mode" class="field select" aria-label="Switch at">
+              <option value="sun">Sunrise and sunset</option>
+              <option value="fixed">Fixed times</option>
+            </select>
+          </div>
+          <div id="sc-sun">
+            <div class="row nested">
+              <div><div class="title">City</div><div class="sub" id="sc-place"></div></div>
+              <button id="sc-suggest" class="btn" hidden></button>
+            </div>
+            <div class="row nested sc-find">
+              <div><div class="search"><span class="ic" data-icon="search"></span>
+                <input id="sc-q" class="field" type="search" placeholder="Search cities (Singapore, London, Tokyo…)" autocomplete="off" spellcheck="false" aria-label="Search cities"></div></div>
+              <select id="sc-cities" class="field select" size="5" aria-label="Cities"></select>
+            </div>
+            <div class="row nested">
+              <div><div class="title">Or type coordinates</div><div class="sub">Latitude (north +) and longitude (east +)</div></div>
+              <div class="controls">
+                <input id="sc-lat" class="field sc-num" type="text" inputmode="decimal" placeholder="1.35" spellcheck="false" aria-label="Latitude">
+                <input id="sc-lon" class="field sc-num" type="text" inputmode="decimal" placeholder="103.82" spellcheck="false" aria-label="Longitude">
+              </div>
+            </div>
+          </div>
+          <div id="sc-fixed" hidden>
+            <div class="row nested">
+              <div><div class="title">Day starts</div></div>
+              <input id="sc-day-at" class="field sc-time" type="time" aria-label="Day starts">
+            </div>
+            <div class="row nested">
+              <div><div class="title">Night starts</div></div>
+              <input id="sc-night-at" class="field sc-time" type="time" aria-label="Night starts">
+            </div>
+          </div>
+          <h2>Now</h2>
+          <div class="row">
+            <div><div class="title">Today</div><div class="sub" id="sc-today">-</div></div>
+          </div>
+          <div class="row">
+            <div><div class="title">Next change</div><div class="sub" id="sc-next">-</div></div>
+          </div>
+          <div class="row">
+            <div><div class="title">Your choice wins until the next change</div><div class="sub">If you pick another theme by hand, Palette leaves it alone until the next sunrise or sunset</div></div>
+          </div>
+        </section>
+
+        <!-- ---------------- Desktop: bar, windows, borders, prompt, macOS (desktop.js) ---------------- -->
+        <section data-pane="bar" class="page wide" data-title="Bar">
+          <header class="settings-head"><div>
+            <h1>Bar</h1>
+            <p class="settings-desc">Your SketchyBar, built from pills, at its real size. Drag items or whole pills, add from the tray below,
+              click one to change it, and press Apply. Colours follow the theme.</p>
+          </div></header>
+          <div id="dk-bar"></div>
+        </section>
+        <section data-pane="windows" class="page" data-title="Windows">
+          <header class="settings-head"><div>
+            <h1>Windows</h1>
+            <p class="settings-desc">AeroSpace's gaps, layout, workspaces, app rules and keyboard shortcuts. Palette changes
+              these key by key in your aerospace.toml; comments and everything else stay as you wrote them.</p>
+          </div></header>
+          <div id="dk-windows"></div>
+        </section>
+        <section data-pane="borders" class="page" data-title="Borders">
+          <header class="settings-head"><div>
+            <h1>Borders</h1>
+            <p class="settings-desc">The coloured outline JankyBorders draws around windows. Changes show straight away.</p>
+          </div></header>
+          <div id="dk-borders"></div>
+        </section>
+        <section data-pane="prompt" class="page" data-title="Prompt">
+          <header class="settings-head"><div>
+            <h1>Prompt</h1>
+            <p class="settings-desc">Your Starship prompt, built from coloured blocks. Palette changes your starship.toml key by
+              key; other settings and comments stay. Colours follow the theme.</p>
+          </div></header>
+          <div id="dk-prompt"></div>
+        </section>
+        <section data-pane="macos" class="page" data-title="Dock &amp; menu bar">
+          <header class="settings-head"><div>
+            <h1>Dock &amp; menu bar</h1>
+            <p class="settings-desc">macOS's own settings, the same switches as in System Settings. They change straight away,
+              and switching back is the same switch.</p>
+          </div></header>
+          <div id="dk-macos"></div>
+        </section>
+
+        <!-- ---------------- Where things are ---------------- -->
+        <section data-pane="guide" class="page" data-title="Where things are">
+          <header class="settings-head"><div>
+            <h1>Where things are</h1>
+            <p class="settings-desc">Each look setting lives next to what it changes. Click a place to go there; every one is also a terminal command.</p>
+          </div></header>
+          <h2>See-through windows (glass)</h2>
+          <div class="guide">
+            <div><span>How see-through each app is: Ghostty, kitty, Alacritty, WezTerm, Dispatch, EasyPlots, Habit Tracker</span><button class="link" data-go="apps">Apps → that app's Glass</button><code>palette glass &lt;app&gt;</code></div>
+            <div class="mac-only"><span>Zed: opaque, blurred or clear glass, and how much</span><button class="link" data-go="apps">Apps → Zed</button><code>palette zed clear</code></div>
+            <div><span>How much text is lifted to read on glass, per theme</span><button class="link" data-go="mine">My themes → Glass lift (Colours shows what it lifts)</button><code>palette check &lt;theme&gt; --glass-lift auto|0-100</code></div>
+            <div><span>Obsidian: an accent ring on the active pane, the others faded</span><button class="link" data-go="apps">Apps → Obsidian</button><code>palette obsidian</code></div>
+            <div class="mac-only"><span>Everything solid and plainer, for speed</span><button class="link" data-go="apps">Apps → Performance (also the menu bar menu)</button><code>palette performance</code></div>
+          </div>
+          <h2>Colours</h2>
+          <div class="guide">
+            <div><span>How hard Palette fixes faint colours: Off, Minimal, Strong; a theme left as its author made it</span><button class="link" data-go="colours">Colours → Readability fixes</button><code>palette check --level, --original</code></div>
+            <div><span>Change a theme's colours, or undo your changes</span><button class="link" data-go="colours">Colours</button><code>palette colours</code></div>
+            <div><span>How a theme works in terminals, editors, lists and Palette's windows</span><button class="link" data-go="colours">Colours → each kind of app</button><code>palette check --app</code></div>
+            <div><span>Grey themes (ash, frost): greys spaced apart, a faint tint</span><button class="link" data-go="general">General → Monochrome themes</button><code>palette check --greys, --tint</code></div>
+          </div>
+          <h2>Themes and switching</h2>
+          <div class="guide">
+            <div><span>Favourites, and whether Next steps through only them</span><button class="link" data-go="mine">My themes → Next theme: favourites only</button><code>palette fav</code></div>
+            <div><span>Show a theme by another name (the folder keeps its own)</span><button class="link" data-go="mine">My themes → the pencil next to the name</button><code>palette rename &lt;theme&gt; &lt;name&gt;</code></div>
+            <div class="mac-only"><span>Scroll on the bar's theme pill to switch theme</span><button class="link" data-go="bar">Bar → Scroll on it to switch theme (beside Palette's theme pill)</button><code>palette fav scroll on|off</code></div>
+            <div><span>A day theme and a night theme</span><button class="link" data-go="schedule">Schedule</button><code>palette schedule</code></div>
+            <div><span>The quick switch shortcut; what a menu bar click opens; what opening Palette again shows</span><button class="link" data-go="general">General → Opening Palette</button><code>palette hotkey, palette ui --click, palette ui --reopen</code></div>
+            <div><span>More themes from the community</span><button class="link" data-go="themes">Get themes</button><code>palette catalog, palette install</code></div>
+          </div>
+          <h2>Wallpapers</h2>
+          <div class="guide">
+            <div><span>Pick, add, recolour or generate wallpapers</span><button class="link" data-go="wallpapers">Wallpapers</button><code>palette bg</code></div>
+            <div><span>A new theme from a picture</span><button class="link" data-go="wallpapers">Wallpapers → New theme from a wallpaper</button><code>palette new</code></div>
+          </div>
+          <h2>Desktop (Mac)</h2>
+          <div class="guide">
+            <div class="mac-only"><span>SketchyBar: pills, items, colours</span><button class="link" data-go="bar">Bar</button><code>palette desktop bar</code></div>
+            <div class="mac-only"><span>AeroSpace: gaps, layout, keyboard shortcuts</span><button class="link" data-go="windows">Windows</button><code>palette desktop windows</code></div>
+            <div class="mac-only"><span>JankyBorders: width, glow, colours</span><button class="link" data-go="borders">Borders</button><code>palette desktop borders</code></div>
+            <div><span>Starship prompt</span><button class="link" data-go="prompt">Prompt</button><code>palette desktop prompt</code></div>
+            <div class="mac-only"><span>Dock and menu bar hiding</span><button class="link" data-go="macos">Dock &amp; menu bar</button><code>palette desktop macos</code></div>
+          </div>
+          <h2>Apps, setup and this Mac</h2>
+          <div class="guide">
+            <div><span>Which apps follow the theme</span><button class="link" data-go="apps">Apps</button><code>palette apps</code></div>
+            <div><span>Point your apps at Palette, take it out again, check everything is wired</span><button class="link" data-go="setup">Setup</button><code>palette init, palette init --remove, palette doctor</code></div>
+            <div class="mac-only"><span>Install SketchyBar, JankyBorders, AeroSpace with starter configs</span><button class="link" data-go="tools">Get the tools</button><code>palette tools</code></div>
+            <div><span>Copy your setup to another Mac</span><button class="link" data-go="move">Move to another Mac</button><code>palette export, palette import</code></div>
+            <div><span>How long Palette's windows stay loaded (memory)</span><button class="link" data-go="general">General → Memory → Windows</button><code>palette ui --windows</code></div>
+            <div><span>A log of theme switches, for when something looks odd</span><button class="link" data-go="general">General → Keep a log</button><code>palette log</code></div>
+          </div>
+          <h2>Keyboard</h2>
+          <p class="note">Settings works without the mouse. Letters and numbers do nothing while you type in a box; press ? any time for this list.</p>
+          <div class="guide keys-guide" id="keys-guide"></div>
+        </section>
+      </main>
+      <!-- Which keys do what, at a glance (like Dispatch's). Hints that don't fit drop out whole. -->
+      <footer class="statusbar keyhints keys-strip" aria-hidden="true">
+        <span class="hint"><kbd class="kbd">1–0</kbd> pages</span>
+        <span class="hint mac-only"><kbd class="kbd">W B J P D</kbd> desktop</span>
+        <span class="hint"><kbd class="kbd">⌘F</kbd> find</span>
+        <span class="hint"><kbd class="kbd">↑↓</kbd> settings</span>
+        <span class="hint"><kbd class="kbd">←</kbd> pages list</span>
+        <span class="hint"><kbd class="kbd">esc</kbd> leave a box</span>
+        <span class="hint"><kbd class="kbd">?</kbd> all keys</span>
+      </footer>
+    </div>
   </div>
-  <div id="toast" class="toast" role="status"></div>
-  <footer class="keys-strip" aria-hidden="true"><span><kbd>1–0</kbd> tabs</span><span class="mac-only"><kbd>WBJPD</kbd> desktop</span><span><kbd>H</kbd> help</span><span><kbd>↑↓←→</kbd> move</span><span><kbd>/</kbd> search</span><span><kbd>esc</kbd> leave a box</span><span><kbd>?</kbd> keys</span></footer>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
   <script src="look.js"></script>
+  <script src="shared-logic.js"></script>
   <script src="shared.js"></script>
+  <script src="settings-logic.js"></script>
+  <script src="settings-theme.js"></script>
+  <script src="settings-icons.js"></script>
   <script src="settings.js"></script>
+  <script src="settings-apps.js"></script>
   <script src="settings-colours.js"></script>
   <script src="settings-tools.js"></script>
   <script src="settings-themes.js"></script>
@@ -517,8 +607,18 @@
   <script src="settings-setup.js"></script>
   <script src="welcome.js"></script>
   <script src="schedule.js"></script>
+  <script src="desktop-logic.js"></script>
   <script src="desktop.js"></script>
+  <script src="desktop-borders.js"></script>
+  <script src="desktop-windows.js"></script>
+  <script src="desktop-prompt.js"></script>
+  <script src="desktop-macos.js"></script>
   <script src="desktop-bar.js"></script>
+  <script src="desktop-bar-saved.js"></script>
+  <script src="desktop-bar-preview.js"></script>
+  <script src="desktop-bar-tray.js"></script>
+  <script src="desktop-bar-inspector.js"></script>
+  <script src="settings-find.js"></script>
   <script src="settings-keys.js"></script>
 </body>
 </html>

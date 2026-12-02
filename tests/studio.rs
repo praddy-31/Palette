@@ -1,4 +1,4 @@
-//! Wallpaper studio (phase 5d): recolour, generate, and themes from a picture.
+//! Wallpaper studio: recolour, generate, and themes from a picture.
 //! Images go through macOS `sips`, so these run on a Mac only.
 
 mod common;

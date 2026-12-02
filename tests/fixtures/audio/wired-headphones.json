@@ -1,0 +1,34 @@
+{
+ "SPAudioDataType": [
+  {
+   "_items": [
+    {
+     "_name": "Example Mac Speakers",
+     "coreaudio_device_transport": "coreaudio_device_type_builtin",
+     "coreaudio_output_source": "Example Mac Speakers"
+    },
+    {
+     "_name": "Example Meeting Audio",
+     "coreaudio_device_transport": "coreaudio_device_type_virtual",
+     "coreaudio_output_source": "Example Meeting Audio"
+    },
+    {
+     "_name": "Example Call Audio",
+     "coreaudio_device_transport": "coreaudio_device_type_virtual",
+     "coreaudio_output_source": "spaudio_default"
+    },
+    {
+     "_name": "External Headphones",
+     "coreaudio_device_transport": "coreaudio_device_type_builtin",
+     "coreaudio_output_source": "External Headphones",
+     "coreaudio_default_audio_output_device": "spaudio_yes"
+    }
+   ]
+  }
+ ],
+ "SPBluetoothDataType": [
+  {
+   "device_connected": []
+  }
+ ]
+}

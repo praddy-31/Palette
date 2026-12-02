@@ -1,4 +1,4 @@
-//! Glass lift (ROADMAP 11g): text in see-through apps is lifted to read over the wallpaper,
+//! Glass lift: text in see-through apps is lifted to read over the wallpaper,
 //! only in those apps' files, and follows a wallpaper change.
 
 mod common;
@@ -46,7 +46,7 @@ fn see_through_text_is_lifted_over_a_bright_wallpaper_and_follows_it() {
     let after = ansi(&home.current_file("ghostty.conf"), "foreground = ");
     assert_ne!(after, lifted, "the lift follows the wallpaper");
 
-    // By hand (F2): off lifts nothing, 100 % lifts further than Auto.
+    // By hand: off lifts nothing, 100 % lifts further than Auto.
     home.ok(&["bg", "next"]);
     let auto = home.current_file("ghostty.conf");
     let out = home.ok(&["check", "--glass-lift", "0"]);
@@ -87,7 +87,7 @@ fn herdr_app_glass_is_see_through_colours_in_its_theme_file() {
     assert!(clear.contains("\"background\": \"#1a1b26\""), "{clear}");
     assert!(clear.contains("\"canvas\": \"#1a1b2699\""), "{clear}");
     // The window's own colours are in the `colors` map (background, surface, raised): those are
-    // what Herdr's frost shows through (checked on the owner's Herdr).
+    // what Herdr's frost shows through.
     assert!(
         clear.contains("    \"background\": \"#1a1b2699\""),
         "{clear}"

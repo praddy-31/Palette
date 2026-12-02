@@ -52,6 +52,8 @@ use crate::wiring::Wiring;
 #[derive(Debug)]
 pub struct Target {
     pub name: &'static str,
+    /// Where the app sits in lists (Settings → Apps).
+    pub group: Group,
     /// The file this target writes into `~/.config/palette/current/`, if any.
     pub output: Option<Output>,
     pub wiring: Wiring,
@@ -72,6 +74,29 @@ pub struct Target {
     /// Where the app exists. Targets for the other system are left out of
     /// everything (`all`): list, doctor, rendering, the app.
     pub platforms: Platforms,
+}
+
+/// The kinds of app, for lists that sort them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Group {
+    Desktop,
+    Terminal,
+    Editor,
+    Cli,
+    App,
+}
+
+impl Group {
+    /// The heading the app list shows.
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Desktop => "Desktop",
+            Self::Terminal => "Terminals",
+            Self::Editor => "Editors",
+            Self::Cli => "Command-line tools",
+            Self::App => "Apps",
+        }
+    }
 }
 
 /// The systems a target is for.
@@ -145,6 +170,7 @@ impl Note {
 /// Defaults for the optional parts; targets use `..BASE`.
 pub const BASE: Target = Target {
     name: "",
+    group: Group::Cli,
     output: None,
     wiring: Wiring::Shell,
     installed: |_| false,
@@ -207,6 +233,16 @@ pub fn get(name: &str) -> Option<&'static Target> {
     all().find(|t| t.name == name)
 }
 
+/// Shared helper for `configs`: the file as a one-item list, or an empty one when the
+/// app has no such file (nothing to wire).
+pub fn existing(file: std::path::PathBuf) -> Vec<std::path::PathBuf> {
+    if file.is_file() {
+        vec![file]
+    } else {
+        Vec::new()
+    }
+}
+
 /// Shared helper: a command-line tool on PATH or in Homebrew's folders.
 pub fn has_program(name: &str) -> bool {
     system::find_program(name).is_some()
@@ -243,12 +279,24 @@ pub fn copy_ours(
             to.display()
         ));
     }
-    let dir = to.parent().ok_or("no folder")?;
-    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-    let name = to.file_name().unwrap_or_default().to_string_lossy();
-    let temp = dir.join(format!(".{name}.partial"));
-    std::fs::write(&temp, &text).map_err(|e| e.to_string())?;
-    std::fs::rename(&temp, to).map_err(|e| e.to_string())
+    crate::atomic::write(to, &text).map_err(|e| format!("{e:#}"))
+}
+
+/// Keep the value an app had before Palette (a profile, a colour scheme), to put back when
+/// Palette stops theming it. Written before the app's own setting changes, so a failure here
+/// stops the change instead of leaving a setting that can't be put back.
+pub fn keep_previous(file: &std::path::Path, value: &str) -> Result<(), String> {
+    crate::atomic::write(file, value).map_err(|e| format!("{e:#}"))
+}
+
+/// What `keep_previous` kept: `None` when nothing was kept. Any other read error stops the
+/// caller, since "unreadable" is not "nothing to put back".
+pub fn kept_previous(file: &std::path::Path) -> Result<Option<String>, String> {
+    match std::fs::read_to_string(file) {
+        Ok(text) => Ok(Some(text.trim().to_string())),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(format!("reading {}: {e}", file.display())),
+    }
 }
 
 fn has_launcher(paths: &Paths, name: &str) -> bool {
@@ -270,4 +318,31 @@ fn has_launcher(paths: &Paths, name: &str) -> bool {
             let file = e.file_name().to_string_lossy().to_lowercase();
             file.ends_with(".desktop") && file.contains(&name)
         })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_group_has_apps_and_its_own_heading() {
+        let mut headings = Vec::new();
+        for group in [
+            Group::Desktop,
+            Group::Terminal,
+            Group::Editor,
+            Group::Cli,
+            Group::App,
+        ] {
+            assert!(
+                ALL.iter().any(|t| t.group == group),
+                "no app in {}",
+                group.label()
+            );
+            headings.push(group.label());
+        }
+        headings.sort();
+        headings.dedup();
+        assert_eq!(headings.len(), 5, "two groups share a heading");
+    }
 }

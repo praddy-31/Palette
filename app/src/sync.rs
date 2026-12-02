@@ -9,7 +9,7 @@ pub(crate) struct ImportPlan {
     pub(crate) replaced: Vec<String>,
     pub(crate) theme: Option<String>,
     pub(crate) apps: Vec<&'static str>,
-    /// Apps the configs need that aren't on this Mac (25a), and the brew commands as one block.
+    /// Apps the configs need that aren't on this Mac, and the brew commands as one block.
     pub(crate) missing: Vec<palette::missing::Missing>,
     pub(crate) script: Vec<String>,
 }
@@ -146,13 +146,13 @@ pub(crate) async fn export_dialog(
     .map_err(err)?
 }
 
-/// 25b: apps an import was waiting for that are installed now.
+/// Apps an import was waiting for that are installed now.
 #[tauri::command]
 pub(crate) fn arrived() -> Result<Vec<palette::missing::Arrived>, AppError> {
     Ok(palette::arrived(&paths()?))
 }
 
-/// 25b: "Use it" (Palette's line in the imported config, then reload) or "Not now".
+/// "Use it" (Palette's line in the imported config, then reload) or "Not now".
 #[tauri::command]
 pub(crate) async fn answer_arrived(
     app: AppHandle,

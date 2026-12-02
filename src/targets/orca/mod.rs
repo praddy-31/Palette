@@ -3,16 +3,16 @@
 //! such as `--background` plus `tokenColors` for code) and terminal themes (16 colours,
 //! foreground, background, cursor). Orca installs such a plugin without asking
 //! (`orca plugin install <folder>`), and `orca plugin update palette.theme` re-reads the
-//! folder and repaints a running Orca (checked live, 2026-11-16).
+//! folder and repaints a running Orca.
 //!
 //! So each switch renders `current/orca.json` and builds the plugin folder from it in
 //! `~/.config/palette/orca/plugin/`; then, when Orca is open, installs it once or updates it.
 //! Orca's picker lists a theme only for its `base` (dark themes in dark mode), so the
 //! plugin carries two entries with the same colours, "Palette Dark" and "Palette Light"
-//! (owner, 2026-11-16): you pick each once and Orca shows the current theme in both modes.
+//! so you pick each once and Orca shows the current theme in both modes.
 //!
 //! Orca keeps the chosen theme and its window glass in its own SQLite database, which
-//! has no CLI: Palette never writes it (DECISIONS 2026-11-16). Orca's plugin commands
+//! has no CLI: Palette never writes it. Orca's plugin commands
 //! need Orca open; when it's closed the folder is ready and the next switch sends it.
 
 use std::fs;
@@ -25,6 +25,7 @@ use crate::wiring::Wiring;
 
 pub const TARGET: Target = Target {
     name: "orca",
+    group: super::Group::Editor,
     output: Some(Output {
         file: "orca.json",
         template: include_str!("template.json"),
@@ -87,7 +88,7 @@ const MARKER: &str = "\n@@terminal@@\n";
 
 /// The plugin's files (path inside the folder, text) from the rendered `orca.json`:
 /// both halves twice, once with `@MODE@` = dark and once = light. No JSON crate in the
-/// core (DECISIONS 2026-10-12): the template writes the JSON, Palette only fills the mode.
+/// core: the template writes the JSON, Palette only fills the mode.
 fn files(rendered: &str) -> Result<Vec<(String, String)>, String> {
     let (app, terminal) = rendered
         .split_once(MARKER)
@@ -124,7 +125,10 @@ fn swap(new: &Path, dir: &Path) -> Result<(), String> {
     if dir.exists() {
         fs::rename(dir, &old).map_err(|e| e.to_string())?;
     }
-    fs::rename(new, dir).map_err(|e| e.to_string())?;
+    if let Err(e) = fs::rename(new, dir) {
+        let _ = fs::rename(&old, dir);
+        return Err(e.to_string());
+    }
     let _ = fs::remove_dir_all(&old);
     Ok(())
 }
@@ -241,6 +245,19 @@ fn doctor(paths: &Paths) -> Vec<Note> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_failed_swap_puts_the_old_plugin_back() {
+        let home = tempfile::tempdir().unwrap();
+        let plugin = home.path().join("plugin");
+        fs::create_dir_all(&plugin).unwrap();
+        fs::write(plugin.join("orca-plugin.json"), "old").unwrap();
+        assert!(swap(&home.path().join("not-built"), &plugin).is_err());
+        assert_eq!(
+            fs::read_to_string(plugin.join("orca-plugin.json")).unwrap(),
+            "old"
+        );
+    }
 
     const RENDERED: &str =
         "{ \"base\": \"@MODE@\", \"tokens\": {} }\n@@terminal@@\n{ \"mode\": \"@MODE@\" }\n";

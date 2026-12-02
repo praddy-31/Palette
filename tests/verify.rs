@@ -1,4 +1,4 @@
-//! `palette verify` (ROADMAP 29): reads back what apps took. In a fake home only the file
+//! `palette verify`: reads back what apps took. In a fake home only the file
 //! comparisons run; programs (SketchyBar, Rex, macOS) are never asked.
 #![cfg(target_os = "macos")]
 

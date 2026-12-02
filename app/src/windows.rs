@@ -7,8 +7,10 @@ pub(crate) fn register_hotkey(app: &AppHandle, combo: &str) -> Result<(), AppErr
     let shortcuts = app.global_shortcut();
     let state = app.state::<Hotkey>();
     let mut current = state.0.lock().map_err(|e| err(e.to_string()))?;
-    if !current.is_empty() {
-        let _ = shortcuts.unregister(current.as_str());
+    if !current.is_empty()
+        && let Err(e) = shortcuts.unregister(current.as_str())
+    {
+        eprintln!("palette: hotkey {current}: {e}");
     }
     match shortcuts.register(combo) {
         Ok(()) => {
@@ -36,8 +38,10 @@ pub(crate) fn sync_hotkey(app: &AppHandle) {
         .lock()
         .map(|h| h.clone())
         .unwrap_or_default();
-    if settings.hotkey != registered {
-        let _ = register_hotkey(app, &settings.hotkey);
+    if settings.hotkey != registered
+        && let Err(e) = register_hotkey(app, &settings.hotkey)
+    {
+        eprintln!("palette: {e}");
     }
 }
 
@@ -65,6 +69,12 @@ pub(crate) fn show_settings(app: &AppHandle) {
         show(&window);
     }
 }
+
+/// Settings opens this big (width, height): wide enough that its page list shows names, not the
+/// icon rail it folds to below `SETTINGS_FOLD` (the `@media (max-width: …)` in `ui/settings.css`).
+const SETTINGS_SIZE: (f64, f64) = (780.0, 680.0);
+/// The smallest Settings can be made; the page list is a rail of icons there, every page reachable.
+const SETTINGS_MIN: (f64, f64) = (480.0, 480.0);
 
 /// The picker, Settings or the toast: the one that's loaded, or a new one. A new window
 /// takes about a second to draw its page; the toast and Settings then ask for what they
@@ -97,8 +107,8 @@ pub(crate) fn window(app: &AppHandle, label: &str) -> Option<WebviewWindow> {
             .visible_on_all_workspaces(true),
         "settings" => b
             .title("Palette Settings")
-            .inner_size(560.0, 680.0)
-            .min_inner_size(480.0, 480.0)
+            .inner_size(SETTINGS_SIZE.0, SETTINGS_SIZE.1)
+            .min_inner_size(SETTINGS_MIN.0, SETTINGS_MIN.1)
             .resizable(true)
             .center(),
         "toast" => b
@@ -166,7 +176,7 @@ pub(crate) fn hide_on_blur(window: &WebviewWindow) {
 const FREE_AFTER: Duration = Duration::from_secs(3);
 
 /// Hide a window. With windows on demand it is also closed a moment later, which frees its
-/// page (measured 2026-11-08: Settings hidden and the quick switcher opened within the idle
+/// page (Settings hidden and the quick switcher opened within the idle
 /// check's 30-60 s shared one web process, ~220 MB in all). The toast is left to the idle
 /// check: switches come in bursts (scrolling the bar pill) and rebuilding it each time
 /// would delay it. Reopening a closed window takes about a second.
@@ -214,7 +224,7 @@ fn frees_at_once(label: &str, windows: palette::settings::AppWindows) -> bool {
 /// On macOS a window getter called off the main thread (`is_visible`, `is_focused`) waits
 /// for the main thread while holding Tauri's window lock; if the main thread is meanwhile
 /// handling a link or a click that needs that lock, both wait forever and the app stops
-/// answering (found 2026-11-06: an idle check and a `palette://picker` link at once).
+/// answering (an idle check and a `palette://picker` link at once).
 pub(crate) fn on_main(app: &AppHandle, f: impl FnOnce(&AppHandle) + Send + 'static) {
     let handle = app.clone();
     let _ = app.run_on_main_thread(move || f(&handle));
@@ -223,7 +233,7 @@ pub(crate) fn on_main(app: &AppHandle, f: impl FnOnce(&AppHandle) + Send + 'stat
 /// Like [`on_main`], but always *after* the current event, even when called on the main
 /// thread. `run_on_main_thread` from the main thread runs the closure at once
 /// (tauri-runtime-wry's `send_user_message`), so a plugin callback that holds Tauri's plugin
-/// lock (deep links) would still build a window under it and freeze the app (ROADMAP 9h).
+/// lock (deep links) would still build a window under it and freeze the app.
 /// Posting from a short-lived thread queues it on the event loop instead.
 pub(crate) fn later(app: &AppHandle, f: impl FnOnce(&AppHandle) + Send + 'static) {
     let app = app.clone();
@@ -318,8 +328,6 @@ fn close_settings(w: &WebviewWindow) {
         .set_activation_policy(tauri::ActivationPolicy::Accessory);
 }
 
-/// The picker opens under the tray icon when clicked there; otherwise (bar
-/// item, `palette ui`) at the top right, just below a SketchyBar-height bar.
 /// Palette opened again while it runs (Finder, Spotlight, a second launch): the picker,
 /// Settings or the quick switcher, as chosen (`palette ui --reopen`, Settings → General).
 pub(crate) fn reopened(app: &AppHandle) {
@@ -414,14 +422,16 @@ pub(crate) fn open_url(app: &AppHandle, url: &str) {
             let app = app.clone();
             let how = what.to_string();
             tauri::async_runtime::spawn(async move {
-                let _ = step(app, how).await;
+                if let Err(e) = step(app, how).await {
+                    eprintln!("palette: switch from a link: {e}");
+                }
             });
         }
         _ => {}
     }
 }
 
-/// Palette's own glass (ROADMAP 15b): macOS's blur behind the picker or quick switcher when
+/// Palette's own glass: macOS's blur behind the picker or quick switcher when
 /// it's Blurred, none otherwise (Clear and Solid: the page decides how see-through it is).
 /// Set each time the window opens, so a change in Settings or Performance mode shows next time.
 fn apply_glass(window: &WebviewWindow) {
@@ -447,7 +457,32 @@ fn apply_glass(window: &WebviewWindow) {
 
 #[cfg(test)]
 mod tests {
-    use super::frees_at_once;
+    use super::{SETTINGS_MIN, SETTINGS_SIZE, frees_at_once};
+
+    /// The width under which `ui/settings.css` folds the page list to icons.
+    fn settings_fold() -> f64 {
+        let css = include_str!("../ui/settings.css");
+        let at = css
+            .find("@media (max-width: ")
+            .expect("settings.css folds the page list");
+        let rest = &css[at + "@media (max-width: ".len()..];
+        rest[..rest.find("px").unwrap()].parse().unwrap()
+    }
+
+    #[test]
+    fn settings_opens_with_the_page_names_showing_and_can_shrink_to_the_rail() {
+        let fold = settings_fold();
+        assert!(
+            SETTINGS_SIZE.0 > fold + 100.0,
+            "opens at {} px: the page list would be a rail (folds at {fold})",
+            SETTINGS_SIZE.0
+        );
+        assert!(
+            SETTINGS_MIN.0 < fold,
+            "the rail is reachable at the minimum"
+        );
+        assert!(SETTINGS_MIN.1 <= SETTINGS_SIZE.1);
+    }
     use palette::settings::AppWindows;
 
     #[test]

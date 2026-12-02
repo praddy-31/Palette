@@ -13,6 +13,7 @@ use crate::wiring::Wiring;
 
 pub const TARGET: Target = Target {
     name: "gnome",
+    group: super::Group::Desktop,
     output: Some(Output {
         file: "gnome.ini",
         template: include_str!("template.ini"),

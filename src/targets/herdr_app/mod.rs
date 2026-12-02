@@ -24,6 +24,7 @@ use crate::wiring::{Setting, Wiring};
 
 pub const TARGET: Target = Target {
     name: "herdr-app",
+    group: super::Group::Terminal,
     output: Some(Output {
         file: "herdr-app.json",
         template: include_str!("template.json"),

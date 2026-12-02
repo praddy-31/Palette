@@ -1,0 +1,5 @@
+Now drawing from 'Battery Power'
+ -InternalBattery-0 (id=1)	63%; discharging; 5:05 remaining present: true
+ -Example Buds Left (id=104)	80%; discharging present: true
+ -Example Buds Right (id=105)	55%; charging present: true
+ -Example Buds CASE (id=106)	5%; discharging present: true

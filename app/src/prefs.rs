@@ -6,6 +6,9 @@ use super::*;
 #[derive(Serialize)]
 pub(crate) struct AppRow {
     pub(crate) name: &'static str,
+    /// The heading Settings lists it under: "Desktop", "Terminals", "Editors",
+    /// "Command-line tools" or "Apps".
+    pub(crate) group: &'static str,
     pub(crate) on: bool,
     pub(crate) installed: bool,
     pub(crate) wired: bool,
@@ -13,7 +16,7 @@ pub(crate) struct AppRow {
     /// On and installed but not hooked up yet (e.g. new in this version):
     /// Settings offers a "Set up" button.
     pub(crate) can_wire: bool,
-    /// Has colours of its own, so it can keep its own theme (ROADMAP 24).
+    /// Has colours of its own, so it can keep its own theme.
     pub(crate) pinnable: bool,
     /// The theme it keeps (`None`: follows the main theme).
     pub(crate) pin: Option<String>,
@@ -66,6 +69,7 @@ pub(crate) fn apps() -> Result<Vec<AppRow>, AppError> {
                 .map(|t| swatches(&paths, &mut cache, t))
                 .unwrap_or_default(),
             name: a.name,
+            group: a.group.label(),
             on: a.on,
             installed: a.installed,
             wired: a.wired,
@@ -394,10 +398,7 @@ pub(crate) async fn set_zed_look(
 /// The welcome tour was finished or skipped (`false`: show it again next launch).
 #[tauri::command]
 pub(crate) fn set_welcomed(done: bool) -> Result<(), AppError> {
-    let paths = paths()?;
-    let mut settings = palette::settings::load(&paths).map_err(err)?;
-    settings.welcomed = done;
-    palette::settings::save(&paths, &settings).map_err(err)
+    palette::set_welcomed(&paths()?, done).map_err(err)
 }
 
 #[tauri::command]
@@ -489,7 +490,7 @@ pub(crate) fn system_info() -> SystemView {
     }
 }
 
-/// Palette's own glass (15b) as it is now (solid in Performance mode): the picker and quick
+/// Palette's own glass as it is now (solid in Performance mode): the picker and quick
 /// switcher ask for it each time they open.
 #[derive(Serialize)]
 pub(crate) struct OwnGlass {

@@ -115,7 +115,7 @@ pub fn reload_sketchybar() -> Result<String, String> {
     after_last_reload(|| run("sketchybar", &["--reload"]), true)
 }
 
-/// A colour-only batch for a running bar (ROADMAP 15a: a switch without `--reload`). It
+/// A colour-only batch for a running bar (a switch without `--reload`). It
 /// waits for a reload still running, as a `--set` during one lands between its `--add`s.
 pub fn recolour_sketchybar(script: &str) -> Result<String, String> {
     after_last_reload(|| run("bash", &["-c", script]), false)
@@ -138,7 +138,7 @@ fn after_last_reload(
     out
 }
 
-/// Time a sketchybarrc needs to finish (the owner's, about 60 commands, takes well under this).
+/// Time a sketchybarrc needs to finish (one with about 60 commands takes well under this).
 pub const SKETCHYBAR_GAP: std::time::Duration = std::time::Duration::from_millis(2500);
 
 /// A file inside Palette's app bundle (`Contents/…`): the bundle the running program is in (the app,

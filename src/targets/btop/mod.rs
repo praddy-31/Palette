@@ -16,6 +16,7 @@ use crate::wiring::{Setting, Wiring};
 
 pub const TARGET: Target = Target {
     name: "btop",
+    group: super::Group::Cli,
     output: Some(Output {
         file: "btop.theme",
         template: include_str!("template.theme"),

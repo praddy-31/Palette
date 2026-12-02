@@ -1,4 +1,4 @@
-//! The beat lines' helper (ROADMAP 20): `palette-beats` (Swift, `app/helpers/palette-beats.swift`, in
+//! The beat lines' helper: `palette-beats` (Swift, `app/helpers/palette-beats.swift`, in
 //! `Contents/MacOS`) runs as a child of this app while the bar Palette manages has a now-playing item
 //! with beat lines and Performance mode's "Slower bar" is off. A child of the app, so macOS asks for
 //! "System Audio Recording" for Palette (the app that started it). It taps audio only while the bar's

@@ -187,7 +187,7 @@ fn a_starter_can_be_removed_to_the_trash_only_while_unchanged() {
     // The slot is empty again.
     home.ok(&["tools", "starter", "borders"]);
 
-    // Edited by the owner: now it is theirs.
+    // Edited by the user: now it is theirs.
     let rc = home.path(".config/borders/bordersrc");
     let text = fs::read_to_string(&rc).unwrap();
     fs::write(&rc, text.replace("width=6.0", "width=2.0")).unwrap();

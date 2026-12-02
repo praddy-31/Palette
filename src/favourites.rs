@@ -9,7 +9,7 @@
 
 use std::fs;
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Result, bail};
 
 use crate::paths::Paths;
 use crate::{settings, theme};
@@ -51,33 +51,28 @@ pub fn list(paths: &Paths) -> Result<Vec<String>> {
 
 /// `palette fav add <theme>`. Returns false if it already was one.
 pub fn add(paths: &Paths, name: &str) -> Result<bool> {
-    let _lock = crate::lock::exclusive(paths)?;
     theme::load(paths, name)?;
-    let mut s = settings::load(paths)?;
-    if s.favourites.iter().any(|f| f == name) {
-        return Ok(false);
-    }
-    if s.favourites.len() >= MAX_FAVOURITES {
-        bail!(
-            "you already have {MAX_FAVOURITES} favourites; remove one first (palette fav remove <theme>)"
-        );
-    }
-    s.favourites.push(name.to_string());
-    settings::save(paths, &s)?;
-    Ok(true)
+    settings::update(paths, |s| {
+        if s.favourites.iter().any(|f| f == name) {
+            return Ok(false);
+        }
+        if s.favourites.len() >= MAX_FAVOURITES {
+            bail!(
+                "you already have {MAX_FAVOURITES} favourites; remove one first (palette fav remove <theme>)"
+            );
+        }
+        s.favourites.push(name.to_string());
+        Ok(true)
+    })
 }
 
 /// `palette fav remove <theme>`. Returns false if it wasn't one.
 pub fn remove(paths: &Paths, name: &str) -> Result<bool> {
-    let _lock = crate::lock::exclusive(paths)?;
-    let mut s = settings::load(paths)?;
-    let before = s.favourites.len();
-    s.favourites.retain(|f| f != name);
-    if s.favourites.len() == before {
-        return Ok(false);
-    }
-    settings::save(paths, &s)?;
-    Ok(true)
+    settings::update(paths, |s| {
+        let before = s.favourites.len();
+        s.favourites.retain(|f| f != name);
+        Ok(s.favourites.len() != before)
+    })
 }
 
 /// Favourite or not, as `on` says. Returns the favourites afterwards.
@@ -92,26 +87,21 @@ pub fn set(paths: &Paths, name: &str, on: bool) -> Result<Vec<String>> {
 
 /// `palette next_cycles`: save which themes `next`/`prev` step through.
 pub fn set_cycle(paths: &Paths, cycle: Cycle) -> Result<()> {
-    let _lock = crate::lock::exclusive(paths)?;
-    let mut s = settings::load(paths)?;
-    s.next_cycles = cycle;
-    settings::save(paths, &s)
+    settings::update(paths, |s| {
+        s.next_cycles = cycle;
+        Ok(())
+    })
 }
 
 /// `palette fav scroll on|off`, Settings → Bar: whether scrolling on the bar's theme
 /// pill switches theme (`None` leaves it). Renders the active theme again when it changes, so
 /// the pill's script follows. Returns whether it's on now.
 pub fn set_bar_scroll(paths: &Paths, on: Option<bool>) -> Result<bool> {
-    let changed = {
-        let _lock = crate::lock::exclusive(paths)?;
-        let mut s = settings::load(paths)?;
+    let changed = settings::update(paths, |s| {
         let changed = on.is_some_and(|on| on != s.bar_scroll);
-        if let Some(on) = on {
-            s.bar_scroll = on;
-        }
-        settings::save(paths, &s)?;
-        changed
-    };
+        s.bar_scroll = on.unwrap_or(s.bar_scroll);
+        Ok(changed)
+    })?;
     if changed && crate::state::current_theme(paths)?.is_some() {
         crate::rerender(paths, None)?;
     }
@@ -164,12 +154,7 @@ pub fn record(paths: &Paths, name: &str) -> Result<()> {
     list.retain(|n| n != name);
     list.insert(0, name.to_string());
     list.truncate(MAX_RECENTS);
-    let path = recent_file(paths);
-    let tmp = paths.root().join(".recent.tmp");
-    fs::create_dir_all(paths.root())?;
-    fs::write(&tmp, list.join("\n") + "\n")
-        .with_context(|| format!("writing {}", tmp.display()))?;
-    fs::rename(&tmp, &path).with_context(|| format!("writing {}", path.display()))
+    crate::atomic::write(&recent_file(paths), list.join("\n") + "\n")
 }
 
 #[cfg(test)]

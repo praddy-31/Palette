@@ -9,13 +9,14 @@
 use std::fs;
 use std::path::PathBuf;
 
-use super::{BASE, Output, Platforms, Target};
+use super::{BASE, Output, Platforms, Target, keep_previous, kept_previous};
 use crate::paths::Paths;
 use crate::system::{self, Outcome};
 use crate::wiring::Wiring;
 
 pub const TARGET: Target = Target {
     name: "gnome-terminal",
+    group: super::Group::Terminal,
     output: Some(Output {
         file: "gnome-terminal.dconf",
         template: include_str!("template.dconf"),
@@ -75,8 +76,7 @@ fn apply(paths: &Paths) -> Result<bool, String> {
     let made = !list.iter().any(|p| p == UUID);
     if made {
         let previous = unquote(&gsettings_get("default")?);
-        fs::create_dir_all(paths.root()).map_err(|e| e.to_string())?;
-        fs::write(previous_file(paths), &previous).map_err(|e| e.to_string())?;
+        keep_previous(&previous_file(paths), &previous)?;
         if !previous.is_empty() {
             let yours = system::run_desktop("dconf", &["dump", &folder(&previous)])?;
             write_keys(&folder(UUID), &yours)?;
@@ -95,10 +95,9 @@ fn unload(paths: &Paths) -> Outcome {
     let run = || -> Result<String, String> {
         let mut list = parse_list(&gsettings_get("list")?);
         list.retain(|p| p != UUID);
-        let previous = fs::read_to_string(previous_file(paths)).unwrap_or_default();
-        let previous = previous.trim();
-        let back = if list.iter().any(|p| p == previous) {
-            previous.to_string()
+        let previous = kept_previous(&previous_file(paths))?.unwrap_or_default();
+        let back = if list.contains(&previous) {
+            previous
         } else {
             list.first().cloned().unwrap_or_default()
         };
@@ -160,6 +159,27 @@ mod tests {
         );
         assert!(parse_list("@as []").is_empty());
         assert_eq!(unquote("'abc'\n"), "abc");
+    }
+
+    #[test]
+    fn the_default_you_had_is_kept_and_an_old_file_is_honoured() {
+        let home = tempfile::tempdir().unwrap();
+        let paths = Paths::fake_home(home.path());
+        assert_eq!(kept_previous(&previous_file(&paths)).unwrap(), None);
+        keep_previous(&previous_file(&paths), "b1dcc9dd").unwrap();
+        assert_eq!(
+            kept_previous(&previous_file(&paths)).unwrap().as_deref(),
+            Some("b1dcc9dd")
+        );
+        // What 1.3.0 wrote: the bare id.
+        fs::write(previous_file(&paths), "old-id").unwrap();
+        assert_eq!(
+            kept_previous(&previous_file(&paths)).unwrap().as_deref(),
+            Some("old-id")
+        );
+        fs::remove_file(previous_file(&paths)).unwrap();
+        fs::create_dir(previous_file(&paths)).unwrap();
+        assert!(kept_previous(&previous_file(&paths)).is_err());
     }
 
     #[test]

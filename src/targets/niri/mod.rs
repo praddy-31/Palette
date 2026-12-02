@@ -3,7 +3,7 @@
 //! loads Palette's file (later settings win in niri), and niri reloads its
 //! config by itself when a file changes. `include` needs niri 25.11 or newer.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use super::{BASE, Note, Output, Platforms, Target};
 use crate::paths::Paths;
@@ -12,6 +12,7 @@ use crate::wiring::{self, Import, Wiring};
 
 pub const TARGET: Target = Target {
     name: "niri",
+    group: super::Group::Desktop,
     output: Some(Output {
         file: "niri.kdl",
         template: include_str!("template.kdl"),
@@ -21,7 +22,11 @@ pub const TARGET: Target = Target {
     }),
     wiring: Wiring::Import(Import {
         comment: "//",
-        ..Import::new(configs, line, wiring::at_end)
+        ..Import::new(
+            |paths| super::existing(paths.config_home().join("niri/config.kdl")),
+            line,
+            wiring::at_end,
+        )
     }),
     installed: |_| super::has_program("niri"),
     reload: |_| Outcome::Unchanged("niri reloads its config on its own".into()),
@@ -30,15 +35,6 @@ pub const TARGET: Target = Target {
     platforms: Platforms::Linux,
     ..BASE
 };
-
-fn configs(paths: &Paths) -> Vec<PathBuf> {
-    let conf = paths.config_home().join("niri/config.kdl");
-    if conf.is_file() {
-        vec![conf]
-    } else {
-        Vec::new()
-    }
-}
 
 fn line(_: &Paths, generated: &Path) -> String {
     format!("include \"{}\"", generated.display())

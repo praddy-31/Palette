@@ -1,14 +1,14 @@
-//! Text on see-through windows (ROADMAP 11g, colour lab idea 12). A window at opacity `o`
+//! Text on see-through windows. A window at opacity `o`
 //! shows `o` of the theme's background and `1 - o` of the wallpaper behind it, so text that
 //! reads on the solid theme can wash out on glass (purple-moon over a bright wallpaper).
 //! For each app whose glass Palette sets (`palette glass`, `palette zed`), faint text
 //! colours are lifted, same hue, away from the theme's background until they read on that
 //! mix. Only in that app's file: every other app keeps the solid theme's colours.
 //!
-//! What's behind is the wallpaper's **average** colour (the owner's own check: Ghostty at 50 %
-//! over his wallpaper read fine, so the lab's brightest-tenth model was too pessimistic).
+//! What's behind is the wallpaper's **average** colour (Ghostty at 50 %
+//! over a wallpaper read fine, so a brightest-tenth model was too pessimistic).
 //! Blur spreads the wallpaper but keeps its average, so blurred and clear glass are the
-//! same sum. The slider per theme (F2, Settings → My themes, [`Lift`]) sets it by hand: off,
+//! same sum. The slider per theme (Settings → My themes, [`Lift`]) sets it by hand: off,
 //! or up to 2× the minimums against up to the brightest tenth (the darkest, light themes).
 //!
 //! Cost: the wallpaper is read once (from its 96-px thumbnail, ~12 ms) and its colours cached
@@ -114,12 +114,7 @@ pub fn behind(paths: &Paths, wallpaper: &Path) -> Option<Behind> {
     e.insert("dark".into(), b.dark.clone().into());
     cache.insert(key, e.into());
     // Best effort: a cache that can't be written only costs a re-read next time.
-    if fs::create_dir_all(paths.root().join("cache")).is_ok() {
-        let tmp = file.with_extension("toml.tmp");
-        if fs::write(&tmp, cache.to_string()).is_ok() {
-            let _ = fs::rename(&tmp, &file);
-        }
-    }
+    let _ = crate::atomic::write(&file, cache.to_string());
     Some(b)
 }
 
@@ -140,10 +135,10 @@ pub fn opacity(settings: &Settings, target: &str) -> Option<f32> {
     }
 }
 
-/// How hard the glass lifts one theme's text (F2, the slider in Settings → My themes).
+/// How hard the glass lifts one theme's text (the slider in Settings → My themes).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Lift {
-    /// Reach the level's minimums over the wallpaper's average (11g; the default).
+    /// Reach the level's minimums over the wallpaper's average (the default).
     Auto,
     /// By hand: 0 = no lift; 1-100 = a contrast target up to 2× the minimums, judged
     /// against a part of the wallpaper up to its brightest tenth (darkest, light themes).
@@ -201,16 +196,13 @@ pub fn set_lift(paths: &Paths, name: &str, lift: Option<Lift>) -> anyhow::Result
     let changed = {
         let _lock = crate::lock::exclusive(paths)?;
         crate::theme::load(paths, name)?; // a theme that exists
-        let mut s = crate::settings::load(paths)?;
-        let changed = match lift {
-            Some(Lift::Auto) => s.glass_lift.remove(name).is_some(),
-            Some(Lift::By(v)) => s.glass_lift.insert(name.to_string(), v.min(100)) != Some(v),
-            None => false,
-        };
-        if changed {
-            crate::settings::save(paths, &s)?;
-        }
-        changed
+        crate::settings::update(paths, |s| {
+            Ok(match lift {
+                Some(Lift::Auto) => s.glass_lift.remove(name).is_some(),
+                Some(Lift::By(v)) => s.glass_lift.insert(name.to_string(), v.min(100)) != Some(v),
+                None => false,
+            })
+        })?
     };
     if changed && crate::state::current_theme(paths)?.as_deref() == Some(name) {
         crate::rerender(paths, None)?;
@@ -383,7 +375,7 @@ fn lifts_at(
     (out, apps, Some(under))
 }
 
-/// The slider's live preview (F2): the most see-through app's glass for this theme over the
+/// The slider's live preview: the most see-through app's glass for this theme over the
 /// wallpaper it shows, and the theme's text colours on it at `lift`, without saving.
 /// `None` when no app is see-through or the wallpaper is unknown.
 #[derive(Debug, Clone, serde::Serialize)]
@@ -638,7 +630,12 @@ mod tests {
         let s = crate::settings::load(&paths).unwrap();
         assert_eq!(Lift::of(&s, "purple-moon"), Lift::By(50));
         assert_eq!(Lift::of(&s, "tokyo-night"), Lift::Auto);
-        crate::settings::save(&paths, &s).unwrap();
+        // Any change writes the whole file again, in the current form.
+        crate::settings::update(&paths, |s| {
+            s.welcomed = true;
+            Ok(())
+        })
+        .unwrap();
         let again = crate::settings::load(&paths).unwrap();
         assert_eq!(again.glass_lift, s.glass_lift);
     }

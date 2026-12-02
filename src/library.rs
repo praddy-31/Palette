@@ -231,8 +231,6 @@ pub fn reveal_folder(dir: &Path) -> Result<()> {
     system::reveal(dir).map_err(|e| anyhow::anyhow!(e))
 }
 
-// ---------------------------------------------------------------- names
-
 /// A safe file or folder name: no separators, no leading dot, no control
 /// characters, at most 120 bytes (keeping the extension). `None` if
 /// nothing usable is left.

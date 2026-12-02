@@ -1,0 +1,3 @@
+Now drawing from 'Battery Power'
+ -InternalBattery-0 (id=1)	63%; discharging; 5:05 remaining present: true
+ -Example Headset (id=101)	20%; discharging present: true

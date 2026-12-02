@@ -2,7 +2,7 @@
 // list, toasts, small DOM helpers, the hotkey recorder, and `start(view)`. No framework, no
 // build step: Tauri serves these files and `window.__TAURI__` (withGlobalTauri) talks to
 // app/src/*.rs. Each window then loads its own script: picker.js, overlay.js, or
-// settings.js with settings-*.js, welcome.js, schedule.js and desktop.js.
+// settings.js with settings-*.js, welcome.js, schedule.js and desktop*.js.
 "use strict";
 
 const tauriInvoke = window.__TAURI__.core.invoke;
@@ -45,9 +45,28 @@ function el(tag, props = {}, ...children) {
   return node;
 }
 
+/** Run `fn`; if it fails, show the message as an error toast and give back undefined. */
+async function attempt(fn) {
+  try { return await fn(); } catch (e) { toast(String(e), true); }
+}
+
+/** A button whose handler gets the button itself (to disable it while it works). */
+function btnEl(label, onclick, cls = "btn") {
+  const b = el("button", { class: cls }, label);
+  b.onclick = () => onclick(b);
+  return b;
+}
+
+/** A row in the settings layout: title and help on the left, controls on the right. */
+function settingRow(title, sub, ...controls) {
+  return el("div", { class: "row" },
+    el("div", {}, el("div", { class: "title" }, title), sub ? el("div", { class: "sub" }, sub) : null),
+    ...controls);
+}
+
 // ---------------------------------------------------------------- shared
 
-/** The name a theme is shown by (17b, `palette rename`): its display name, else its folder's. */
+/** The name a theme is shown by (`palette rename`): its display name, else its folder's. */
 function shownName(t) { return t.title || t.name; }
 
 /** Paint the window itself in the active theme. */
@@ -61,7 +80,7 @@ function paintChrome() {
   root.setProperty("--surface", c.lighter_background);
   root.setProperty("--sel", c.selection);
   // Text on the selection: the brightest text, the one the readability fixes keep readable
-  // there (11c; normal and secondary text aren't checked on it).
+  // there (normal and secondary text aren't checked on it).
   root.setProperty("--on-sel", c.bright_foreground);
   root.setProperty("--fg", c.foreground);
   root.setProperty("--dim", c.dark_foreground);
@@ -70,6 +89,8 @@ function paintChrome() {
   root.setProperty("--red", c.red);
   // Native controls (a dropdown's open list) follow the theme's light or dark.
   root.setProperty("color-scheme", cur.mode === "light" ? "light" : "dark");
+  // Settings derives its whole look from the theme (settings-theme.js); other windows ignore this.
+  document.dispatchEvent(new CustomEvent("palette:theme", { detail: cur }));
 }
 
 let toastTimer;
@@ -155,7 +176,7 @@ async function load() {
   if (!document.body.classList.contains("window")) await paintGlass();
 }
 
-/** Palette's own glass (15b) on the picker and quick switcher: the panel fills the window
+/** Palette's own glass on the picker and quick switcher: the panel fills the window
  *  (macOS's blur covers all of it) and its background lets the desktop through. */
 async function paintGlass() {
   let g = { kind: "solid", opacity: 1 };
@@ -164,27 +185,18 @@ async function paintGlass() {
   document.documentElement.style.setProperty("--panel-alpha", `${Math.round(g.opacity * 100)}%`);
 }
 
-/** The words the chips offer; words in one group exclude each other (dark or light). */
-const CHIP_GROUPS = [["dark", "light"], ["warm", "cool"], ["calm", "vivid", "mono"],
-  ["red", "orange", "yellow", "green", "teal", "blue", "purple", "pink"]];
-
-/** A row of word chips for a search box (12c): a click adds the word to the box, or takes
+/** A row of word chips for a search box: a click adds the word to the box, or takes
  *  it out; another word of the same kind replaces it (light replaces dark). */
 function chipRow(input, onchange) {
-  const words = () => input.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const row = el("div", { class: "chips", role: "group", "aria-label": "Search by look" });
   const paint = () => {
-    const now = words();
+    const now = SharedLogic.words(input.value);
     row.querySelectorAll(".chip").forEach((b) => b.classList.toggle("on", now.includes(b.dataset.w)));
   };
-  for (const group of CHIP_GROUPS) {
+  for (const group of SharedLogic.CHIP_GROUPS) {
     for (const w of group) {
       row.append(el("button", { class: "chip", type: "button", "data-w": w, onclick: () => {
-        let now = words();
-        const on = now.includes(w);
-        now = now.filter((x) => !(group.length < 8 ? group.includes(x) : x === w));
-        if (!on) now.push(w);
-        input.value = now.join(" ");
+        input.value = SharedLogic.toggleWord(input.value, w, group);
         paint();
         onchange();
       } }, w));
@@ -199,18 +211,7 @@ function chipRow(input, onchange) {
 
 // ---------------------------------------------------------------- hotkey recorder
 
-const SYMBOLS = { ctrl: "⌃", alt: "⌥", shift: "⇧", cmd: "⌘" };
-const pretty = (combo) =>
-  combo.split("+").map((p) => SYMBOLS[p] || (p.length === 1 ? p.toUpperCase() : p[0].toUpperCase() + p.slice(1))).join("");
-
-/** `KeyT` → `t`, `Digit5` → `5`, `ArrowUp` → `up`, `F5` → `f5`. */
-function keyName(code) {
-  if (/^Key[A-Z]$/.test(code)) return code.slice(3).toLowerCase();
-  if (/^Digit\d$/.test(code)) return code.slice(5);
-  if (/^F\d{1,2}$/.test(code)) return code.toLowerCase();
-  const named = { Space: "space", ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right", Tab: "tab", Enter: "enter" };
-  return named[code] || null;
-}
+const { pretty, keyName, hotkeyCombo } = SharedLogic;
 
 let recording = false;
 async function recordKey(e) {
@@ -225,8 +226,7 @@ async function recordKey(e) {
   }
   const key = keyName(e.code);
   if (!key) return; // a modifier on its own: keep waiting
-  const combo = [e.ctrlKey && "ctrl", e.altKey && "alt", e.shiftKey && "shift", e.metaKey && "cmd", key]
-    .filter(Boolean).join("+");
+  const combo = hotkeyCombo(e, key);
   recording = false;
   btn.classList.remove("recording");
   $("#record").textContent = "Change…";
@@ -239,10 +239,7 @@ async function recordKey(e) {
   }
 }
 
-/** Run a window's view: draw it once every script of the page has loaded, again on each
- *  focus (windows are hidden, not closed, until idle), and after any switch. A view with
- *  its own `onFocus` (Settings) decides for itself what a focus redraws. */
-// 25b: an app an import brought configs for is installed now. Asked once per app (then a
+// An app an import brought configs for is installed now. Asked once per app (then a
 // row in Settings → Apps keeps the offer). Palette runs nothing: "Use it" adds Palette's line
 // to the imported config; starting SketchyBar is the person's own `brew services start`.
 let arrivedShown = false;
@@ -276,6 +273,9 @@ async function offerArrived(after) {
   box.querySelector(".btn.primary").focus();
 }
 
+/** Run a window's view: draw it once every script of the page has loaded, again on each
+ *  focus (windows are hidden, not closed, until idle), and after any switch. A view with
+ *  its own `onFocus` (Settings) decides for itself what a focus redraws. */
 function start(view) {
   window.addEventListener("focus", () => (view.onFocus ? view.onFocus() : view.open()));
   listen("theme-changed", async () => { await load(); view.render(); });

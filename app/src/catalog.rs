@@ -14,7 +14,7 @@ pub(crate) struct CatalogItem {
     pub(crate) installed: bool,
     /// Low-contrast pairs (`palette check`), for a badge.
     pub(crate) contrast: Vec<String>,
-    /// Words for search by look (12c).
+    /// Words for search by look.
     pub(crate) tags: Vec<&'static str>,
 }
 
@@ -26,7 +26,7 @@ pub(crate) fn catalog() -> Result<Vec<CatalogItem>, AppError> {
         .into_iter()
         .map(|(n, _)| n)
         .collect();
-    // Themes that come with the Rex app on this Mac, after the community's (21c).
+    // Themes that come with the Rex app on this Mac, after the community's.
     let rex = palette::catalog::rex_entries(&paths);
     Ok(palette::catalog::entries()
         .iter()
@@ -111,7 +111,7 @@ pub(crate) struct Removed {
     pub(crate) warning: bool,
 }
 
-/// Get themes → "Inspection sheet" (12b): every catalogue theme as made and with Palette's
+/// Get themes → "Inspection sheet": every catalogue theme as made and with Palette's
 /// fixes, on one offline page opened in the browser (`palette catalog --sheet`).
 #[tauri::command]
 pub(crate) async fn open_sheet() -> Result<String, AppError> {

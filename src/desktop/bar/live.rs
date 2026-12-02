@@ -1,10 +1,10 @@
-//! What the Bar page shows next to each item (ROADMAP 18, S5 and S6): the value the real bar
+//! What the Bar page shows next to each item: the value the real bar
 //! shows right now (`sketchybar --query <item>`), and why an item can't work on this Mac
 //! ("needs macmon", "Habit Tracker isn't set up here").
 
 use std::collections::BTreeMap;
 
-use super::{Bar, KINDS, find_kind};
+use super::{Bar, KINDS, KindId, find_kind};
 use crate::paths::Paths;
 use crate::system;
 use crate::targets::has_program;
@@ -21,14 +21,22 @@ pub fn values(paths: &Paths, bar: &Bar) -> BTreeMap<String, String> {
         let Some(kind) = find_kind(&item.kind) else {
             continue;
         };
-        if !kind.single || kind.id == "workspaces" || out.contains_key(kind.id) {
+        if !kind.single || kind.id == KindId::Workspaces || out.contains_key(kind.id.as_str()) {
             continue;
         }
-        if let Ok(json) = system::run("sketchybar", &["--query", kind.id])
-            && let Some(label) = label_of(&json)
-            && !label.is_empty()
+        if let Ok(json) = system::run("sketchybar", &["--query", kind.id.as_str()])
+            && let Some(mut label) = label_of(&json)
+            && {
+                if kind.id == KindId::Bluetooth {
+                    // The number only: the app's font may not have the charging bolt.
+                    label = label
+                        .trim_start_matches(|c: char| !c.is_ascii_digit())
+                        .into();
+                }
+                !label.is_empty()
+            }
         {
-            out.insert(kind.id.to_string(), label);
+            out.insert(kind.id.as_str().to_string(), label);
         }
     }
     out
@@ -68,34 +76,40 @@ pub fn needs(paths: &Paths) -> BTreeMap<String, String> {
     let macmon = has_program("macmon");
     let support = paths.home().join("Library/Application Support");
     let mut out = BTreeMap::new();
+    use KindId::*;
     for k in KINDS {
         let note = match k.id {
-            "temp" | "gputemp" | "pwr" if !macmon => "needs macmon (Get the tools)",
-            "gpu" if !macmon => "raw reading only: Busy needs macmon",
-            "workspaces" if !has_program("aerospace") => "needs AeroSpace",
-            "habits"
+            Temp | Gputemp | Pwr if !macmon => "needs macmon (Get the tools)",
+            Gpu if !macmon => "raw reading only: Busy needs macmon",
+            Workspaces if !has_program("aerospace") => "needs AeroSpace",
+            Habits
                 if !support
                     .join("local.habit.tracker/native-model.json")
                     .is_file() =>
             {
                 "Habit Tracker isn't set up on this Mac"
             }
-            "dispatch" if !support.join("Dispatch/status.json").is_file() => {
+            Dispatch if !support.join("Dispatch/status.json").is_file() => {
                 "Dispatch isn't set up on this Mac"
             }
-            "nowplaying" if system::palette_app_file("Contents/MacOS/palette-beats").is_none() => {
+            Nowplaying if system::palette_app_file("Contents/MacOS/palette-beats").is_none() => {
                 "play/pause and beat lines need the Palette app (the title works without it)"
             }
-            _ => continue,
+            Workspaces | FrontApp | Palette | Clock | Battery | BatteryTime | Volume
+            | Bluetooth | Brightness | Weather | Habits | Dispatch | Nowplaying | Cpu | Gpu
+            | Temp | Gputemp | Pwr | Mem | Disk | Vpn | Net | Link | Script => continue,
         };
-        out.insert(k.id.to_string(), note.to_string());
+        out.insert(k.id.as_str().to_string(), note.to_string());
     }
     out
 }
 
 /// Whether an app an item reads from is on this Mac (the Your apps preset keeps only those).
 pub fn have(paths: &Paths, kind: &str) -> bool {
-    !matches!(kind, "habits" | "dispatch") || !needs(paths).contains_key(kind)
+    !matches!(
+        find_kind(kind).map(|k| k.id),
+        Some(KindId::Habits | KindId::Dispatch)
+    ) || !needs(paths).contains_key(kind)
 }
 
 #[cfg(test)]

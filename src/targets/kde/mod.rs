@@ -12,7 +12,8 @@
 use std::fs;
 use std::path::PathBuf;
 
-use super::{BASE, Output, Platforms, Target};
+use super::{BASE, Output, Platforms, Target, keep_previous, kept_previous};
+use crate::atomic;
 use crate::paths::Paths;
 use crate::system::session::Session;
 use crate::system::{self, Outcome};
@@ -20,6 +21,7 @@ use crate::wiring::Wiring;
 
 pub const TARGET: Target = Target {
     name: "kde",
+    group: super::Group::Desktop,
     output: Some(Output {
         file: "kde.colors",
         template: include_str!("template.colors"),
@@ -95,20 +97,23 @@ fn apply(paths: &Paths) -> Result<&'static str, String> {
     let rendered = fs::read_to_string(paths.current().join("kde.colors"))
         .map_err(|e| format!("reading kde.colors: {e}"))?;
     let active = active_scheme(paths);
-    if let Some(mine) = active.as_deref().filter(|a| !NAMES.contains(a)) {
-        fs::create_dir_all(paths.root()).map_err(|e| e.to_string())?;
-        fs::write(previous_file(paths), mine).map_err(|e| e.to_string())?;
-    }
+    remember_scheme(paths, active.as_deref())?;
     let name = next_name(active.as_deref());
-    let dir = schemes_dir(paths);
-    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    fs::write(
-        dir.join(format!("{name}.colors")),
+    atomic::write(
+        &schemes_dir(paths).join(format!("{name}.colors")),
         scheme_text(&rendered, name),
     )
-    .map_err(|e| e.to_string())?;
+    .map_err(|e| format!("{e:#}"))?;
     system::run_desktop("plasma-apply-colorscheme", &[name])?;
     Ok(name)
+}
+
+/// Keep the scheme in use unless it is one of Palette's.
+fn remember_scheme(paths: &Paths, active: Option<&str>) -> Result<(), String> {
+    match active.filter(|a| !NAMES.contains(a)) {
+        Some(mine) => keep_previous(&previous_file(paths), mine),
+        None => Ok(()),
+    }
 }
 
 /// Put your own scheme back (Breeze if Palette never saw one).
@@ -116,9 +121,10 @@ fn unload(paths: &Paths) -> Outcome {
     if Session::detect() != Session::Kde {
         return Outcome::Skipped("not the desktop you're logged into".into());
     }
-    let previous = fs::read_to_string(previous_file(paths))
-        .map(|s| s.trim().to_string())
-        .unwrap_or_else(|_| "BreezeDark".into());
+    let previous = match kept_previous(&previous_file(paths)) {
+        Ok(kept) => kept.unwrap_or_else(|| "BreezeDark".into()),
+        Err(e) => return Outcome::Failed(e),
+    };
     match system::run_desktop("plasma-apply-colorscheme", &[&previous]) {
         Ok(_) => Outcome::Done(format!("back to {previous}")),
         Err(e) => Outcome::Failed(e),
@@ -148,6 +154,30 @@ mod tests {
         )
         .unwrap();
         assert_eq!(active_scheme(&paths).as_deref(), Some("BreezeDark"));
+    }
+
+    #[test]
+    fn your_scheme_is_kept_and_an_old_file_is_honoured() {
+        let home = tempfile::tempdir().unwrap();
+        let paths = Paths::fake_home(home.path());
+        remember_scheme(&paths, Some("PaletteA")).unwrap();
+        assert!(!previous_file(&paths).exists());
+        remember_scheme(&paths, Some("Mine")).unwrap();
+        assert_eq!(
+            kept_previous(&previous_file(&paths)).unwrap().as_deref(),
+            Some("Mine")
+        );
+        // What 1.3.0 wrote: the bare name, no newline.
+        fs::write(previous_file(&paths), "Old").unwrap();
+        assert_eq!(
+            kept_previous(&previous_file(&paths)).unwrap().as_deref(),
+            Some("Old")
+        );
+        // A file that is there but unreadable is an error, not "nothing kept".
+        fs::remove_file(previous_file(&paths)).unwrap();
+        fs::create_dir(previous_file(&paths)).unwrap();
+        assert!(kept_previous(&previous_file(&paths)).is_err());
+        assert!(remember_scheme(&paths, Some("Mine")).is_err());
     }
 
     #[test]

@@ -1,4 +1,4 @@
-//! Font size and family per app (ROADMAP 22b, `palette font`).
+//! Font size and family per app (`palette font`).
 //!
 //! Terminals read theirs from Palette's own file (the `font` template variable, `render.rs`).
 //! Editors keep fonts only in their settings.json, so for Zed and VSCodium Palette changes
@@ -11,7 +11,7 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Result, bail};
 
 use crate::paths::Paths;
 use crate::settings::AppFont;
@@ -40,6 +40,26 @@ fn editor(app: &str) -> Option<Editor> {
         }),
         _ => None,
     }
+}
+
+fn is_yours(text: &str) -> bool {
+    text.eq_ignore_ascii_case("yours")
+}
+
+/// A size as `palette font` takes it: points, or `yours` (`None`) to give it back.
+pub fn size_arg(text: &str) -> Result<Option<f32>> {
+    if is_yours(text) {
+        return Ok(None);
+    }
+    match text.parse() {
+        Ok(size) => Ok(Some(size)),
+        Err(_) => bail!("a size is a number of points, like 14"),
+    }
+}
+
+/// A family as `palette font` takes it: a name, or `yours` (`None`) to give it back.
+pub fn family_arg(text: String) -> Option<String> {
+    (!is_yours(&text)).then_some(text)
 }
 
 /// Is this app's font written into its own settings (not Palette's file)?
@@ -112,8 +132,7 @@ fn save_kept(paths: &Paths, kept: &BTreeMap<String, Kept>) -> Result<()> {
         }
         text.push_str(&format!("ours = {}\n", toml::Value::from(k.ours.as_str())));
     }
-    fs::create_dir_all(paths.root())?;
-    fs::write(&path, text).with_context(|| format!("writing {}", path.display()))
+    crate::atomic::write(&path, text)
 }
 
 /// JSON text for a size: `14`, `13.5`.

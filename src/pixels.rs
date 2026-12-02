@@ -169,11 +169,7 @@ pub fn thumbnail(src: &Path, dst: &Path, max_side: u32) -> Result<()> {
 
 #[cfg(target_os = "macos")]
 fn temp_file(ext: &str) -> PathBuf {
-    let nanos = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_nanos())
-        .unwrap_or_default();
-    std::env::temp_dir().join(format!("palette-{}-{nanos}.{ext}", std::process::id()))
+    std::env::temp_dir().join(format!("{}.{ext}", crate::atomic::unique_name()))
 }
 
 fn u16_at(b: &[u8], at: usize) -> Option<u16> {

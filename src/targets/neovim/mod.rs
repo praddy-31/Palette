@@ -7,6 +7,7 @@ use crate::wiring::{self, Import, Wiring};
 
 pub const TARGET: Target = Target {
     name: "neovim",
+    group: super::Group::Editor,
     output: Some(Output {
         file: "neovim.lua",
         template: include_str!("template.lua"),

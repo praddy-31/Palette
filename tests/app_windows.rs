@@ -1,5 +1,5 @@
 //! `palette ui --windows/--click/--status`: how the app keeps its windows and what a menu
-//! bar click opens (Phase 9a/9b). The app itself is checked by hand; this covers the setting.
+//! bar click opens. The app itself is checked by hand; this covers the setting.
 
 mod common;
 
@@ -75,7 +75,7 @@ fn the_bar_pill_opens_what_the_menu_bar_click_opens() {
     assert!(item.contains("open -g palette://click"), "{item}");
 }
 
-/// 17c: what opening Palette again shows: the picker until chosen, saved, kept by other changes.
+/// What opening Palette again shows: the picker until chosen, saved, kept by other changes.
 #[test]
 fn opening_again_shows_what_you_chose() {
     let home = Home::new();

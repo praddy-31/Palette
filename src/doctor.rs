@@ -46,6 +46,9 @@ impl Row {
 
 pub fn run(paths: &Paths) -> Result<Vec<Row>> {
     let mut rows = vec![system_row(), theme_row(paths)?];
+    if let Err(e) = crate::settings::load(paths) {
+        rows.push(Row::new("settings", Status::Fix, format!("{e:#}")));
+    }
     for target in targets::all() {
         rows.push(target_row(paths, target));
     }
@@ -123,6 +126,9 @@ fn theme_row(paths: &Paths) -> Result<Row> {
             }));
             // The colour check (`palette check`): information, since the
             // theme's author chose the colours; each line says what to try.
+            if let Err(e) = crate::edits::read_checked(&t.dir) {
+                row.notes.push(Note::fix(format!("{e:#}")));
+            }
             let report = crate::check::theme(&t);
             row.notes.push(Note::info(format!(
                 "colours: {}",

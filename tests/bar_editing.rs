@@ -1,20 +1,10 @@
-//! Phase 18 from the command line, in a fake home: ready pills and layouts (18b), saved bars
-//! (18c), looks (S8), split/merge/copy (S7), a pill's own colour (S9), hiding in Performance
-//! mode (S11) and day/night bars on the schedule (S10).
+//! Bar editing from the command line, in a fake home: ready pills and layouts, saved bars,
+//! looks, split/merge/copy, a pill's own colour, hiding in Performance mode and day/night
+//! bars on the schedule.
 
 mod common;
 
-use common::Home;
-
-const RC: &str = include_str!("fixtures/sketchybarrc-owner");
-
-fn home() -> Home {
-    let home = Home::new();
-    home.write(".config/sketchybar/sketchybarrc", RC);
-    home.ok(&["set", "tokyo-night"]);
-    home.ok(&["desktop", "bar", "apply"]); // Palette manages the bar from here
-    home
-}
+use common::{Home, bar_home};
 
 fn bar(home: &Home) -> String {
     home.read(".config/palette/desktop/bar.toml")
@@ -26,13 +16,13 @@ fn rc(home: &Home) -> String {
 
 #[test]
 fn presets_add_a_pill_and_layouts_replace_them() {
-    let home = home();
+    let home = bar_home();
     let list = home.ok(&["desktop", "bar", "presets"]);
     assert!(
         list.contains("info") && list.contains("minimal") && list.contains("notch"),
         "{list}"
     );
-    // The owner's bar already has every Info item: nothing to add.
+    // The bar already has every Info item: nothing to add.
     let err = home.fails(&["desktop", "bar", "add", "info"]);
     assert!(
         err.contains("nothing to add") && err.contains("CPU (already on the bar)"),
@@ -55,7 +45,7 @@ fn presets_add_a_pill_and_layouts_replace_them() {
 
 #[test]
 fn a_look_changes_the_look_only() {
-    let home = home();
+    let home = bar_home();
     let before = home.ok(&["desktop", "bar", "pills"]);
     home.ok(&["desktop", "bar", "look", "solid"]);
     let b = bar(&home);
@@ -69,7 +59,7 @@ fn a_look_changes_the_look_only() {
 
 #[test]
 fn pills_split_merge_and_copy() {
-    let home = home();
+    let home = bar_home();
     home.ok(&["desktop", "bar", "split", "cpu", "4"]);
     let pills = home.ok(&["desktop", "bar", "pills"]);
     assert!(pills.contains(" 2  left    cpu gpu temp pwr\n"), "{pills}");
@@ -92,7 +82,7 @@ fn pills_split_merge_and_copy() {
 
 #[test]
 fn a_pill_has_its_own_colour() {
-    let home = home();
+    let home = bar_home();
     home.ok(&[
         "desktop",
         "bar",
@@ -136,7 +126,7 @@ fn rc_has(home: &Home, s: &str) -> bool {
 
 #[test]
 fn hidden_items_go_only_in_performance_mode() {
-    let home = home();
+    let home = bar_home();
     home.ok(&["desktop", "bar", "hide", "weather", "on"]);
     assert!(
         home.ok(&["desktop", "bar", "pills"])
@@ -158,7 +148,7 @@ fn hidden_items_go_only_in_performance_mode() {
 
 #[test]
 fn saved_bars_switch_and_keep_their_changes() {
-    let home = home();
+    let home = bar_home();
     assert!(
         home.ok(&["desktop", "bar", "saved"])
             .contains("No saved bars yet")
@@ -208,7 +198,7 @@ fn saved_bars_switch_and_keep_their_changes() {
 
 #[test]
 fn the_schedule_switches_the_bar_with_the_theme() {
-    let home = home();
+    let home = bar_home();
     home.ok(&["desktop", "bar", "save", "Day"]);
     home.ok(&["desktop", "bar", "add", "minimal"]);
     home.ok(&["desktop", "bar", "save", "Night"]);
@@ -280,7 +270,7 @@ fn the_schedule_switches_the_bar_with_the_theme() {
 
 #[test]
 fn saved_bars_travel_with_export_but_not_which_is_in_use() {
-    let home = home();
+    let home = bar_home();
     home.ok(&["desktop", "bar", "save", "Work"]);
     let dir = home.path("export");
     home.ok(&["export", dir.to_str().unwrap()]);
@@ -291,15 +281,15 @@ fn saved_bars_travel_with_export_but_not_which_is_in_use() {
     assert_eq!(other.ok(&["desktop", "bar", "saved"]), "  Work\n");
 }
 
-/// Save as with the page's unapplied changes puts them into the new bar only (owner, 2026-11-11:
-/// both saved bars ended up with the same look).
+/// Save as with the page's unapplied changes puts them into the new bar only,
+/// so the two saved bars keep different looks.
 #[test]
 fn save_as_keeps_the_bar_in_use_as_it_was() {
     use palette::desktop::{
         self, Tool,
         bar::{Bar, presets, saved},
     };
-    let home = home();
+    let home = bar_home();
     home.ok(&["desktop", "bar", "save", "Work"]);
     let work = home.read(".config/palette/desktop/bars/Work.toml");
     let paths = palette::paths::Paths::fake_home(home.dir.path());
@@ -323,7 +313,7 @@ fn save_as_keeps_the_bar_in_use_as_it_was() {
 
 #[test]
 fn your_app_icons_go_in_bar_toml_and_icons_sh() {
-    let home = home();
+    let home = bar_home();
     let icons = ".config/palette/bar/icons.sh";
     assert!(!home.read(icons).contains(") icon_result"));
 
@@ -350,4 +340,25 @@ fn app_icons_need_a_managed_bar() {
     home.ok(&["set", "tokyo-night"]);
     let err = home.fails(&["desktop", "bar", "icon", "Ollama", ":ollama:"]);
     assert!(err.contains("manage"), "{err}");
+}
+
+#[test]
+fn a_half_written_line_in_your_bar_is_read_without_a_crash() {
+    for line in [
+        "sketchybar --add bracket",
+        "sketchybar --add bracket b",
+        "sketchybar --add item",
+        "sketchybar --add",
+        "sketchybar --set",
+        "stat_item a b",
+    ] {
+        let home = Home::new();
+        home.write(
+            ".config/sketchybar/sketchybarrc",
+            &format!("#!/bin/bash\nsketchybar --bar height=41\n{line}\n"),
+        );
+        home.ok(&["set", "tokyo-night"]);
+        let out = home.ok(&["desktop", "bar"]);
+        assert!(out.contains("height = 41"), "{line}: {out}");
+    }
 }

@@ -1,0 +1,27 @@
+{
+  "SPBluetoothDataType": [
+    {
+      "controller_properties": {
+        "controller_state": "attrib_on"
+      },
+      "device_connected": [
+        {
+          "Example AirPods": {
+            "device_batteryLevelCase": "15%",
+            "device_batteryLevelLeft": "70%",
+            "device_batteryLevelRight": "60%",
+            "device_minorType": "Headphones",
+            "device_services": "0x800019 < HFP AVRCP A2DP ACL >"
+          }
+        }
+      ],
+      "device_not_connected": [
+        {
+          "Example Spare Speaker": {
+            "device_minorType": "Speaker"
+          }
+        }
+      ]
+    }
+  ]
+}

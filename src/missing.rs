@@ -1,15 +1,15 @@
-//! What an import needs that this Mac doesn't have (ROADMAP 25a). An export carries configs
+//! What an import needs that this Mac doesn't have. An export carries configs
 //! (SketchyBar, AeroSpace, Ghostty…); the programs they belong to may not be installed here.
 //! This lists them with the Homebrew commands to get them, in an order that works when pasted
 //! as one block: taps first, then formulae and casks, then `brew services start` for the
-//! ones that run in the background. **Palette never runs any of it** (owner, 2026-11-05 and
-//! 2026-11-16): the person copies the commands into a terminal, as with Get the tools.
+//! ones that run in the background. **Palette never runs any of it**: the person copies the
+//! commands into a terminal, as with Get the tools.
 
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context, Result};
+use anyhow::Result;
 
 use crate::paths::Paths;
 
@@ -252,8 +252,6 @@ pub fn script(apps: &[Missing]) -> Vec<String> {
     out
 }
 
-// ---------------------------------------------------------------- 25b: once they arrive
-
 /// Where an app the import was waiting for stands.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -315,8 +313,7 @@ fn save_waiting(paths: &Paths, waiting: &BTreeMap<String, Waiting>) -> Result<()
         };
         text.push_str(&format!("{id} = \"{w}\"\n"));
     }
-    fs::create_dir_all(paths.root())?;
-    fs::write(&path, text).with_context(|| format!("writing {}", path.display()))
+    crate::atomic::write(&path, text)
 }
 
 /// After an import: remember the missing apps Palette can set up later (those it themes).

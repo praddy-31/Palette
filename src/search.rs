@@ -1,4 +1,4 @@
-//! Search themes by how they look (ROADMAP 12c): "warm dark", "purple", "calm light".
+//! Search themes by how they look: "warm dark", "purple", "calm light".
 //! Every theme gets a few words from its colours (judged in OKLCH, `src/colour.rs`); a
 //! search matches when every word typed is the start of one of those words or part of the
 //! theme's name. The app, the CLI (`palette list warm dark`, `palette catalog warm`) and the

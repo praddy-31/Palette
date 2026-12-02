@@ -15,6 +15,7 @@ use crate::wiring::Wiring;
 
 pub const TARGET: Target = Target {
     name: "dispatch",
+    group: super::Group::App,
     output: Some(Output {
         file: "dispatch.json",
         template: include_str!("template.json"),

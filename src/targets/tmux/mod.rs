@@ -7,6 +7,7 @@ use crate::wiring::{self, Import, Wiring};
 
 pub const TARGET: Target = Target {
     name: "tmux",
+    group: super::Group::Terminal,
     output: Some(Output {
         file: "tmux.conf",
         template: include_str!("template.conf"),

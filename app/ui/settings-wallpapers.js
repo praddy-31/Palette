@@ -19,7 +19,7 @@ Object.assign(settings, {
     try {
       w = await invoke("wallpapers", { theme: this.wpTheme });
     } catch (e) {
-      $("#wp-grid").replaceChildren(el("div", { class: "empty" }, String(e)));
+      $("#wp-grid").replaceChildren(errorCallout(e, () => this.renderWallpapers()));
       return;
     }
     $("#wp-sub").textContent = `${w.images.length} wallpaper${w.images.length === 1 ? "" : "s"}${w.active ? " · click one to use it now" : " · switch to this theme to see them on the desktop"}`;
@@ -30,7 +30,8 @@ Object.assign(settings, {
     this.renderLibrary();
     const grid = $("#wp-grid");
     if (!w.images.length) {
-      grid.replaceChildren(el("div", { class: "empty" }, "No wallpapers yet: Add images…, or add some from your library below"));
+      grid.replaceChildren(emptyState("No wallpapers yet", `${w.theme} has none, so switching to it leaves your desktop as it is. Add pictures, or take some from your library below.`,
+        "Add images…", () => $("#wp-add").click()));
       return;
     }
     grid.replaceChildren(...w.images.map((img) => {
@@ -41,19 +42,19 @@ Object.assign(settings, {
       },
         el("div", { class: "label" }, img.name),
         el("button", {
-          class: `star${img.default ? " on" : ""}`,
+          class: `star${img.default ? " on" : ""}`, "aria-pressed": String(!!img.default),
+          "aria-label": img.default ? `${w.theme} starts with ${img.name}` : `Start ${w.theme} with ${img.name}`,
           title: img.default ? `${w.theme} starts with this one (click: back to the first)` : `Start ${w.theme} with this wallpaper`,
           onclick: async (e) => {
             e.stopPropagation();
-            try { await invoke("set_default_wallpaper", { theme: w.theme, name: img.default ? null : img.name }); }
-            catch (err) { toast(String(err), true); }
+            await attempt(() => invoke("set_default_wallpaper", { theme: w.theme, name: img.default ? null : img.name }));
             this.renderWallpapers();
           },
-        }, img.default ? "★" : "☆"),
+        }, el("span", { class: "ic", "data-icon": "star", "data-size": "14" })),
         el("button", {
-          class: "x", title: "Remove from this theme (your original file stays)",
+          class: "x", title: "Remove from this theme (your original file stays)", "aria-label": `Remove ${img.name} from ${w.theme}`,
           onclick: (e) => { e.stopPropagation(); this.removeWallpaper(w.theme, img.name, e.target); },
-        }, "×"));
+        }, el("span", { class: "ic", "data-icon": "x", "data-size": "14" })));
       invoke("wallpaper_thumb", { theme: w.theme, name: img.name })
         .then((src) => (tile.style.backgroundImage = `url("${src}")`))
         .catch(() => {});
@@ -62,16 +63,16 @@ Object.assign(settings, {
   },
 
   async useWallpaper(theme, name) {
-    try {
+    await attempt(async () => {
       const problems = await invoke("set_wallpaper", { theme, name });
       if (problems.length) toast(problems.join(" · "), true);
-    } catch (e) { toast(String(e), true); }
+    });
     this.renderWallpapers();
   },
 
   async removeWallpaper(theme, name, btn) {
-    if (!armed(btn, "?")) return toast(`Click × again to remove ${name} from ${theme} (your original file stays)`);
-    try { await invoke("remove_wallpaper", { theme, name }); } catch (e) { toast(String(e), true); }
+    if (!armed(btn, "")) return toast(`Click × again to remove ${name} from ${theme} (your original file stays)`);
+    await attempt(() => invoke("remove_wallpaper", { theme, name }));
     this.renderWallpapers();
   },
 
@@ -80,7 +81,7 @@ Object.assign(settings, {
     const label = btn.textContent;
     btn.disabled = true;
     btn.textContent = busy;
-    try { await work(); } catch (e) { toast(String(e), true); }
+    await attempt(async () => { await work(); });
     btn.disabled = false;
     btn.textContent = label;
   },
@@ -113,13 +114,14 @@ Object.assign(settings, {
 
   async renderLibrary() {
     let lib;
-    try { lib = await invoke("library"); } catch (e) { $("#lib-grid").replaceChildren(el("div", { class: "empty" }, String(e))); return; }
+    try { lib = await invoke("library"); } catch (e) { $("#lib-grid").replaceChildren(errorCallout(e, () => this.renderLibrary())); return; }
     const n = lib.items.length;
     $("#lib-sub").textContent = `· ${n} picture${n === 1 ? "" : "s"}, ${size(lib.bytes)}`;
     $("#lib-dir").textContent = lib.dir;
     $("#lib-dir").title = lib.dir;
     if (!n) {
-      $("#lib-grid").replaceChildren(el("div", { class: "empty" }, "Empty. Add images…, or get some from a link below."));
+      $("#lib-grid").replaceChildren(emptyState("Your library is empty", "Pictures you keep for any theme go here: add some from this Mac, or get them from a link below.",
+        "Add images…", () => this.libAdd()));
       $("#lib-act").hidden = true;
       return;
     }
@@ -170,7 +172,7 @@ Object.assign(settings, {
     document.querySelectorAll("#lib-grid .wp").forEach((t) => t.classList.toggle("current", t.dataset.name === item.name));
     const box = $("#lib-act");
     box.hidden = false;
-    const target = el("select", { class: "select", title: "Theme to add it to" },
+    const target = el("select", { class: "field select", title: "Theme to add it to", "aria-label": "Theme to add it to" },
       ...themes.filter((t) => !t.invalid).map((t) => {
         const o = el("option", { value: t.name }, `${t.name}${t.current ? " (active)" : ""}`);
         if (t.name === this.wpTheme) o.selected = true;
@@ -195,7 +197,7 @@ Object.assign(settings, {
     const remove = el("button", { class: "btn danger" }, "Remove");
     remove.onclick = async () => {
       if (!armed(remove, "Click again")) return toast(`Click again to delete ${item.name} from your library (themes keep their copies)`);
-      try { await invoke("library_remove", { name: item.name }); toast(`Removed ${item.name.split("/").pop()}`); } catch (e) { toast(String(e), true); }
+      await attempt(async () => { await invoke("library_remove", { name: item.name }); toast(`Removed ${item.name.split("/").pop()}`); });
       this.libPicked = null;
       box.hidden = true;
       this.renderLibrary();
@@ -206,10 +208,10 @@ Object.assign(settings, {
         el("button", {
           class: "btn primary",
           onclick: async () => {
-            try {
+            await attempt(async () => {
               const problems = await invoke("library_use", { name: item.name });
               toast(problems.length ? problems.join(" · ") : "Using it until the next theme switch", problems.length > 0);
-            } catch (e) { toast(String(e), true); }
+            });
           },
         }, "Use now"),
         newTheme,
@@ -222,10 +224,10 @@ Object.assign(settings, {
   },
 
   async libAdd() {
-    try {
+    await attempt(async () => {
       const n = await invoke("library_add");
       if (n) toast(`Added ${n} picture${n === 1 ? "" : "s"} to your library`);
-    } catch (e) { toast(String(e), true); }
+    });
     this.renderLibrary();
   },
 
@@ -294,7 +296,7 @@ Object.assign(settings, {
     const picked = files.filter((f) => chosen.has(f.path));
     const bytes = picked.reduce((s, f) => s + f.bytes, 0);
     const over = picked.length > l.max_files || bytes > l.max_bytes;
-    const theme = el("select", { class: "select", id: "gl-theme", title: "Also add them to a theme (optional)" },
+    const theme = el("select", { class: "field select", id: "gl-theme", title: "Also add them to a theme (optional)", "aria-label": "Also add them to a theme" },
       el("option", { value: "" }, "Library only"),
       ...themes.filter((t) => !t.invalid).map((t) => el("option", { value: t.name }, `+ ${t.name}`)));
     if (this.link.theme) theme.value = this.link.theme;
@@ -349,10 +351,10 @@ Object.assign(settings, {
     box.hidden = false;
     const c = d.colors;
     const mode = (light) => el("button", {
-      class: `btn${d.light === light ? " on" : ""}`,
+      type: "button", "aria-pressed": String(d.light === light),
       onclick: () => d.light !== light && this.ntDraft(light),
     }, light ? "Light" : "Dark");
-    const name = el("input", { id: "nt-name", class: "search", type: "text", value: d.name, spellcheck: "false", autocomplete: "off", placeholder: "theme-name" });
+    const name = el("input", { id: "nt-name", class: "field", type: "text", "aria-label": "Name of the new theme", value: d.name, spellcheck: "false", autocomplete: "off", placeholder: "theme-name" });
     name.addEventListener("keydown", (e) => { if (e.key === "Enter") this.ntSave(); });
     box.replaceChildren(
       el("div", { class: "nt-top" },
@@ -366,7 +368,7 @@ Object.assign(settings, {
             el("div", { class: "sws" }, ...["accent", "red", "yellow", "green", "cyan", "blue", "magenta"].map((k) => el("i", { title: `${k} ${c[k]}`, style: { background: c[k] } })))))),
       el("div", { class: "nt-form" },
         name,
-        el("div", { class: "seg" }, mode(false), mode(true)),
+        el("div", { class: "segmented", role: "group", "aria-label": "Dark or light" }, mode(false), mode(true)),
         el("span", { class: "spacer" }),
         el("button", { class: "btn primary", id: "nt-save", onclick: () => this.ntSave() }, "Save"),
         el("button", { class: "btn", onclick: () => { box.hidden = true; this.draft = null; } }, "Cancel")));
@@ -387,7 +389,7 @@ Object.assign(settings, {
           el("button", {
             class: "btn primary",
             onclick: async () => {
-              try { report(await invoke("apply", { name })); toast(`Now ${name}`); } catch (e) { toast(String(e), true); }
+              await attempt(async () => { report(await invoke("apply", { name })); toast(`Now ${name}`); });
               box.hidden = true;
               await load();
               this.wpTheme = name;

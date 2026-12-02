@@ -1,4 +1,4 @@
-//! Herdr's frost (owner, 2026-11-17). Herdr's glass is two files: see-through colours in the
+//! Herdr's frost. Herdr's glass is two files: see-through colours in the
 //! theme (Palette's `themes/palette.json`, the Clear kind) and `"window_blur": true` at the
 //! root of a layout, which is what lets the desktop through. Herdr's own layouts (`main`,
 //! `terminals`, `win98`) are read-only and rewritten from Herdr's copy at every start, so the
@@ -97,7 +97,7 @@ pub fn on(paths: &Paths, saved_from: Option<&str>) -> Result<String> {
             _ => std::thread::sleep(Duration::from_millis(50)),
         }
     };
-    crate::desktop::write_atomic(&file, &with_blur(&text), false)
+    crate::atomic::write(&file, with_blur(&text))
         .with_context(|| format!("adding the blur to {}", file.display()))?;
     Ok(from)
 }

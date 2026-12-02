@@ -1,0 +1,24 @@
+{
+  "SPBluetoothDataType": [
+    {
+      "controller_properties": {
+        "controller_state": "attrib_on"
+      },
+      "device_connected": [
+        {
+          "Example Speaker": {
+            "device_minorType": "Speaker",
+            "device_services": "0x800019 < HFP AVRCP A2DP ACL >"
+          }
+        }
+      ],
+      "device_not_connected": [
+        {
+          "Example Spare Speaker": {
+            "device_minorType": "Speaker"
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -17,6 +17,7 @@ use crate::wiring::Wiring;
 
 pub const TARGET: Target = Target {
     name: "starship",
+    group: super::Group::Cli,
     output: Some(Output {
         file: "starship.toml",
         template: include_str!("template.toml"),
@@ -131,7 +132,7 @@ fn merge(user: Option<&str>, rendered: &str) -> String {
 
 const FIXED_NOTE: &str = "Palette changed";
 
-/// Below this contrast prompt text can't be read (the owner's blue-on-blue
+/// Below this contrast prompt text can't be read (a blue-on-blue
 /// git segment in Ethereal: 1.15). Light text on a mid blue, as in starship's
 /// own presets, is about 2–2.5 and is a style choice, so it's left alone.
 const UNREADABLE: f32 = 1.8;
@@ -436,7 +437,7 @@ mod tests {
 
     #[test]
     fn unreadable_text_gets_a_readable_colour_but_separators_stay() {
-        // The owner's prompt in Ethereal: blue text on a blue-grey pill.
+        // A prompt in Ethereal: blue text on a blue-grey pill.
         let ours = "[palettes.palette]\nblue = \"#7d82d9\"\nmuted = \"#6d7db6\"\n\
                     darker_background = \"#030610\"\nbright_foreground = \"#ffcead\"\n";
         let user = "format = \"[](fg:blue bg:muted)[[ $branch ](fg:blue bg:muted)]($style)\"\n\

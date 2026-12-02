@@ -19,6 +19,7 @@ use crate::wiring::{Setting, Wiring};
 
 pub const TARGET: Target = Target {
     name: "micro",
+    group: super::Group::Editor,
     output: Some(Output {
         file: "micro.micro",
         template: include_str!("template.micro"),

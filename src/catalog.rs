@@ -64,8 +64,6 @@ pub fn find(name: &str) -> Option<&'static Entry> {
     entries().iter().find(|e| e.name == name)
 }
 
-// ---------------------------------------------------------------- Rex's themes
-
 /// The author shown for themes that come with the Rex app.
 pub const REX: &str = "Rex";
 

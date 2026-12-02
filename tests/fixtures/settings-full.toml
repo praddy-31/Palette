@@ -1,0 +1,103 @@
+# Palette settings (edit freely; `palette hotkey` and `palette apps` change them)
+hotkey = "ctrl+cmd+p"
+welcomed = true
+# Favourite themes (`palette fav`); what `palette next` steps through: "all" or "favourites"
+favourites = ["tokyo-night", "nord"]
+next_cycles = "favourites"
+# Scroll on the bar's theme pill to switch theme
+bar_scroll = false
+# The app (`palette ui`): windows "ready", "on-demand" or "all-on-demand"; menu bar click opens "menu", "picker" or "quick-switcher"
+windows = "all-on-demand"
+menu_click = "quick-switcher"
+# Opening Palette again (Finder, Spotlight) while it runs: "picker", "settings" or "quick-switcher"
+reopen = "settings"
+# Windows on demand: close Settings after 10 minutes without focus, even while open
+close_idle_settings = true
+# One line per switch in palette.log, on this Mac only (`palette log`)
+log = true
+# Readability fixes when a theme is used: "off", "minimal" or "strong"; themes left as made (`palette check`)
+readability = "strong"
+original_colours = ["ash", "nord"]
+# Monochrome themes: terminal greys spaced apart; a faint tint of the theme's hue
+monochrome_greys = false
+monochrome_tint = true
+
+# Apps Palette leaves on their own look (everything else is themed)
+[apps]
+bat = false
+sketchybar = false
+wallpaper = false
+
+# The wallpaper each theme starts with (`palette bg default`)
+[wallpapers]
+nord = 'a "b".png'
+"odd name" = "c.png"
+
+# Glass lift by hand, per theme (Settings → My themes): 0 = off, 1-100 = stronger than Auto
+[glass_lift]
+nord = 0
+"odd name" = 100
+
+# Names shown instead of the theme's folder name (`palette rename`)
+[names]
+nord = 'Nörd "2"'
+
+# Herdr uses Palette's frosted copy of this layout (`palette glass herdr-app --frost`)
+[herdr]
+frost_from = 'main "one"'
+
+# Apps that keep their own theme (`palette pin`)
+[pins]
+kitty = "gruvbox-dark"
+
+# Obsidian: accent ring around the active pane, fade the others (`palette obsidian`)
+[obsidian]
+focus_ring = false
+dim_inactive = false
+
+# Zed window (`palette zed`): glass "off", "blurred" or "clear"; strength 0-100 (how see-through)
+[zed]
+glass = "clear"
+strength = 35
+
+# Windows (`palette glass`: terminals, Dispatch, EasyPlots, Habit Tracker): kind "own" (the app decides), "solid",
+# "blurred", "clear" (Ghostty also "liquid-glass", "liquid-clear");
+# strength 0-100 (how see-through), blur 0-100
+[glass.ghostty]
+kind = "liquid-clear"
+strength = 35
+blur = 60
+[glass.herdr-app]
+kind = "clear"
+strength = 0
+blur = 100
+
+# Fonts (`palette font <app>`): size in points and family; a missing one is your own
+[fonts.ghostty]
+size = 13.5
+family = 'JetBrains "Mono"'
+[fonts.kitty]
+size = 14
+
+# Performance mode (`palette performance`): on, and which parts it covers
+[performance]
+on = true
+glass = false
+bar = false
+borders = false
+stats = false
+
+# Day and night themes (`palette schedule`): sunrise/sunset for a place, or fixed times
+[schedule]
+on = true
+day = "nord"
+night = "tokyo-night"
+mode = "fixed"
+city = "Zürich"
+lat = 47.25
+lon = -8.5
+day_at = "06:05"
+night_at = "22:45"
+# Saved bars for the day and the night (empty: the bar stays)
+day_bar = "light bar"
+night_bar = "dark"

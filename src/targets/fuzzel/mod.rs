@@ -14,6 +14,7 @@ use crate::wiring::{Import, Wiring};
 
 pub const TARGET: Target = Target {
     name: "fuzzel",
+    group: super::Group::Desktop,
     output: Some(Output {
         file: "fuzzel.ini",
         template: include_str!("template.ini"),
@@ -33,12 +34,7 @@ fn config(paths: &Paths) -> PathBuf {
 }
 
 fn configs(paths: &Paths) -> Vec<PathBuf> {
-    let conf = config(paths);
-    if conf.is_file() {
-        vec![conf]
-    } else {
-        Vec::new()
-    }
+    super::existing(config(paths))
 }
 
 fn line(_: &Paths, generated: &Path) -> String {

@@ -187,7 +187,7 @@ pub struct Report {
     pub issues: Vec<Issue>,
     /// What Palette's readability fixes change when this theme is used (`normalise`).
     pub fixed: Vec<crate::normalise::Change>,
-    /// See-through apps (11g): what the glass lift changes in each one's file, for the
+    /// See-through apps: what the glass lift changes in each one's file, for the
     /// wallpaper this theme shows (only for the active theme's or its own wallpaper).
     /// Apps with the same lift share one entry: "dispatch, ghostty, zed".
     pub glass: Vec<(String, Vec<String>)>,
@@ -215,7 +215,7 @@ pub fn colors(name: &str, c: &Colors) -> Report {
 
 /// Check a theme's colours against `level`'s minimums: text on panels needs 3:1 in Minimal
 /// (what the fixes aim for there) and 4.5:1 otherwise, so the check never flags a pair the
-/// fixes left as they meant to (11d).
+/// fixes left as they meant to.
 pub fn colors_at(name: &str, c: &Colors, level: Level) -> Report {
     let issues = RULES
         .iter()
@@ -311,7 +311,7 @@ fn reach(fg: &str, bg: &str, min: f32) -> String {
     out
 }
 
-/// One kind of app's verdict (11i, colour lab idea 11): how this theme looks in what that
+/// One kind of app's verdict: how this theme looks in what that
 /// app actually draws, after the fixes, the editor selection and any glass lift.
 #[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct AppVerdict {
@@ -323,7 +323,7 @@ pub struct AppVerdict {
     pub why: Vec<String>,
 }
 
-/// One kind of selection and the apps that draw it (23b): what each app really gets for the
+/// One kind of selection and the apps that draw it: what each app really gets for the
 /// theme as used (after Palette's fixes and your edits).
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct SelectionUse {
@@ -471,7 +471,7 @@ pub fn app_verdicts(
     weak.extend(glass_note(&["ghostty", "kitty", "alacritty", "wezterm"]));
     let terminals = verdict("Terminals", bad, weak);
 
-    // Editors: code stays in its colours on their own selection (11h); line numbers.
+    // Editors: code stays in its colours on their own selection; line numbers.
     let es = crate::normalise::editor_selection(c, level);
     let mut bad = Vec::new();
     let mut weak = Vec::new();
@@ -491,7 +491,7 @@ pub fn app_verdicts(
     weak.extend(glass_note(&["zed"]));
     let editors = verdict("Editors (VSCodium, Zed)", bad, weak);
 
-    // Lists: text and coloured text on their own selected line (F3: lazygit, fzf; tmux and
+    // Lists: text and coloured text on their own selected line (lazygit, fzf; tmux and
     // btop draw only the brightest text on the theme's selection).
     let ls = crate::normalise::list_selection(c, level);
     let mut bad = Vec::new();
@@ -509,7 +509,7 @@ pub fn app_verdicts(
     }
     let lists = verdict("Lists (tmux, lazygit, fzf, btop)", bad, weak);
 
-    // Palette's own windows (11c): the brightest text on the selection, the background's
+    // Palette's own windows: the brightest text on the selection, the background's
     // colour on the accent (primary buttons).
     let mut bad = Vec::new();
     if on_sel < body * SLACK {

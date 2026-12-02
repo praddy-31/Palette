@@ -29,7 +29,7 @@ pub fn render(theme: &Theme, paths: &Paths) -> Result<Vec<OutputFile>> {
 }
 
 /// [`render`] for a switch that starts on `wallpaper` (`palette set --wallpaper`). See-through
-/// apps (11g) get their own colours, lifted to read over the wallpaper this switch shows.
+/// apps get their own colours, lifted to read over the wallpaper this switch shows.
 pub fn render_with(
     theme: &Theme,
     paths: &Paths,
@@ -39,7 +39,7 @@ pub fn render_with(
 }
 
 /// [`render`] for only the targets named in `only` (`None`: all of them): a setting for one
-/// app (Ghostty's glass) renders just that app's file (14a).
+/// app (Ghostty's glass) renders just that app's file.
 pub fn render_some(theme: &Theme, paths: &Paths, only: Option<&[&str]>) -> Result<Vec<OutputFile>> {
     render_selected(theme, paths, None, only)
 }
@@ -53,7 +53,7 @@ fn render_selected(
     let env = environment()?;
     let settings = crate::settings::load(paths).unwrap_or_default();
     let shown = crate::effects::wallpaper_to_use(paths, theme, wallpaper);
-    // The main theme, then each pinned app's own theme (ROADMAP 24), each with its context
+    // The main theme, then each pinned app's own theme, each with its context
     // and glass lifts (the wallpaper is the main theme's for all of them).
     let main = Rendering::new(theme.clone(), paths, &settings, shown.as_deref());
     let mut pinned: BTreeMap<String, Rendering> = BTreeMap::new();
@@ -214,10 +214,10 @@ fn context(theme: &Theme, settings: &crate::settings::Settings) -> Value {
     vars.insert("pop2".into(), Value::from(look.pop2));
     vars.insert("mode".into(), Value::from(theme.colors.mode.as_str()));
     vars.insert("theme".into(), Value::from(theme.name.clone()));
-    // The name shown (17b, `palette rename`): the bar's theme pill.
+    // The name shown (`palette rename`): the bar's theme pill.
     let title = settings.names.get(&theme.name).unwrap_or(&theme.name);
     vars.insert("title".into(), Value::from(title.clone()));
-    // Editors draw code on the selection (11h): their own, so syntax colours stay readable.
+    // Editors draw code on the selection: their own, so syntax colours stay readable.
     let level = if settings.original_colours.contains(&theme.name) {
         crate::normalise::Level::Off
     } else {
@@ -227,7 +227,7 @@ fn context(theme: &Theme, settings: &crate::settings::Settings) -> Value {
         "editor_selection".into(),
         Value::from(crate::normalise::editor_selection(&theme.colors, level)),
     );
-    // Lists draw coloured text on their selected line (F3): lazygit, fzf.
+    // Lists draw coloured text on their selected line: lazygit, fzf.
     vars.insert(
         "list_selection".into(),
         Value::from(crate::normalise::list_selection(&theme.colors, level)),
@@ -250,7 +250,7 @@ fn context(theme: &Theme, settings: &crate::settings::Settings) -> Value {
     Value::from_object(vars)
 }
 
-/// Fonts from Palette (`palette font`, 22b), one entry per terminal: `size` as text (`"14"`,
+/// Fonts from Palette (`palette font`), one entry per terminal: `size` as text (`"14"`,
 /// `"13.5"`) and `family`, each none when it's yours. Editors get theirs in their own
 /// settings.json instead (`crate::font`).
 fn font_vars(settings: &crate::settings::Settings) -> Value {

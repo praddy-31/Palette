@@ -1,4 +1,4 @@
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use super::{BASE, Output, Target};
 use crate::paths::Paths;
@@ -7,26 +7,22 @@ use crate::wiring::{Import, Wiring};
 
 pub const TARGET: Target = Target {
     name: "alacritty",
+    group: super::Group::Terminal,
     output: Some(Output {
         file: "alacritty.toml",
         template: include_str!("template.toml"),
         overridable: true,
         finish: None,
     }),
-    wiring: Wiring::Import(Import::new(configs, line, insert)),
+    wiring: Wiring::Import(Import::new(
+        |paths| super::existing(paths.config_home().join("alacritty/alacritty.toml")),
+        line,
+        insert,
+    )),
     installed: |paths| super::has_app(paths, "Alacritty.app") || super::has_program("alacritty"),
     reload,
     ..BASE
 };
-
-fn configs(paths: &Paths) -> Vec<PathBuf> {
-    let conf = paths.config_home().join("alacritty/alacritty.toml");
-    if conf.is_file() {
-        vec![conf]
-    } else {
-        Vec::new()
-    }
-}
 
 fn line(_: &Paths, generated: &Path) -> String {
     format!("import = [\"{}\"]", generated.display())

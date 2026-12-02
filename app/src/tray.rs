@@ -1,6 +1,6 @@
-//! The menu bar icon and its native macOS menu (Phase 9c): the active theme, a Themes
+//! The menu bar icon and its native macOS menu: the active theme, a Themes
 //! submenu (★ favourites, recent, all, the active one ticked), next/previous/undo, next
-//! wallpaper, the quick switcher, the picker, a Bars submenu (saved bars, 18c), Performance
+//! wallpaper, the quick switcher, the picker, a Bars submenu (saved bars), Performance
 //! mode, Settings, Quit.
 //!
 //! A native menu is an `NSMenu` inside the app process: no web page, no WebKit process,
@@ -34,7 +34,7 @@ pub struct MenuModel {
     pub performance: bool,
     /// Saved bars (name, in use); the submenu shows only when there are some.
     pub bars: Vec<(String, bool)>,
-    /// Pinned apps (app, theme shown), ROADMAP 24; greyed out when there are none.
+    /// Pinned apps (app, theme shown); greyed out when there are none.
     pub pins: Vec<(String, String)>,
 }
 

@@ -7,6 +7,7 @@ use crate::wiring::{self, Import, Wiring};
 
 pub const TARGET: Target = Target {
     name: "borders",
+    group: super::Group::Desktop,
     output: Some(Output {
         file: "borders.sh",
         template: include_str!("template.sh"),
@@ -22,8 +23,7 @@ pub const TARGET: Target = Target {
 };
 
 fn configs(paths: &Paths) -> Vec<PathBuf> {
-    let rc = paths.config_home().join("borders/bordersrc");
-    if rc.is_file() { vec![rc] } else { Vec::new() }
+    super::existing(paths.config_home().join("borders/bordersrc"))
 }
 
 /// Appended after the user's own `borders …` call. Calling `borders` while it

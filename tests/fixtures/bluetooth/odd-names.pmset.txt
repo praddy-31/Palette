@@ -1,0 +1,7 @@
+Now drawing from 'Battery Power'
+ -InternalBattery-0 (id=1)	63%; discharging; 5:05 remaining present: true
+ -The "Example" Buds (id=110)	10%; discharging present: true
+ -$(touch x) `touch x`; touch x (id=111)	20%; discharging present: true
+ -🎧 Example's Buds (id=112)	30%; discharging present: true
+ -Odd	Tab[31mName (id=113)	40%; discharging present: true
+ -ééééééééééééééééééééééééééééééééééééééé🎧 and a very long tail (id=114)	50%; discharging present: true

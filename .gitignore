@@ -19,7 +19,7 @@
 /to_delete/
 
 # Private docs and Claude Code files ARE committed, on the `private` branch.
-# Releases leave them out: see .publishignore and ~/.claude/skills/project-docs/publish.sh
+# Releases leave them out: see .publishignore and ~/.claude/skills/open-source-release/publish.sh
 
 # Raw screen recordings and GIF options to choose from (docs/media/*.gif are the chosen ones)
 /docs/media/raw/

@@ -4,55 +4,71 @@
 Object.assign(settings, {
   // ---------------- get themes
   catalog: null,
+  installed: null, // [name, url] of the themes installed from a link or the catalogue
+  themesLatest: SettingsLogic.latest(),
 
+  /** Ask for the catalogue (once) and what is installed, then draw. */
   async renderThemes() {
-    if (!this.catalog) {
-      try { this.catalog = await invoke("catalog"); } catch (e) { toast(String(e), true); return; }
+    const fresh = this.themesLatest();
+    let catalog = this.catalog;
+    if (!catalog) {
+      if (!$("#gt-grid").childElementCount) $("#gt-grid").replaceChildren(skeletonRows(3));
+      try { catalog = await invoke("catalog"); } catch (e) { if (fresh()) $("#gt-grid").replaceChildren(errorCallout(e, () => this.renderThemes())); return; }
     }
+    const installed = await invoke("installed_themes").catch((e) => { toast(String(e), true); return []; });
+    if (!fresh()) return;
+    this.catalog = catalog;
+    this.installed = installed;
+    this.drawThemes();
+  },
+
+  /** Draw the cards the search and filter leave, from what is loaded (no backend call). */
+  drawThemes() {
+    if (!this.catalog || !this.installed) return;
     const q = $("#gt-search").value.trim().toLowerCase();
     const f = $("#gt-filter").value;
     const shown = this.catalog.filter((t) => findTheme(t, q, `${t.title} ${t.author}`) &&
       (!f || t.mood === f || (f === "light" && t.mode === "light") || (f === "installed" && t.installed) ||
       (f === "rex" && t.author === "Rex")));
     $("#gt-grid").replaceChildren(...shown.map((t) => this.themeCard(t)));
-    if (!shown.length) $("#gt-grid").replaceChildren(el("div", { class: "empty" }, "No theme matches."));
+    if (!shown.length) {
+      $("#gt-grid").replaceChildren(emptyState("No theme matches",
+        `None of the ${this.catalog.length} themes here is ${q ? `called or tagged "${q}"` : "of that kind"}${f ? ` in ${$("#gt-filter").selectedOptions[0].textContent}` : ""}.`,
+        "Show all", () => { $("#gt-search").value = ""; $("#gt-filter").value = ""; $("#gt-search").dispatchEvent(new Event("input")); }));
+    }
     // Installed from a link (not in the list).
     const known = new Set(this.catalog.map((t) => t.name));
-    const installed = await invoke("installed_themes");
+    const installed = this.installed;
     const others = installed.filter(([n]) => !known.has(n));
     // A link to a theme the catalogue knows installs that catalogue theme, so it shows as a card
-    // above, not here (owner, 2026-11-10: "only shows 10" when 26 were installed). Say so.
+    // above, not here. Say so.
     const listed = installed.length - others.length;
     const note = installed.length ? el("div", { class: "sub" },
       `${installed.length} installed: ${others.length} below`
       + (listed ? `, ${listed} among the cards above (filter: Installed)` : "")) : null;
-    $("#gt-others").replaceChildren(...[note].filter(Boolean), ...others.map(([name, url]) => el("div", { class: "row" },
+    $("#gt-others").replaceChildren(...(others.length ? [el("h2", {}, "Installed from a link")] : []), ...[note].filter(Boolean), ...others.map(([name, url]) => el("div", { class: "row" },
       el("div", {}, el("div", { class: "title" }, name), el("div", { class: "sub" }, url)),
-      this.btn("Update", (b) => this.installTheme(name, b, true)),
-      this.btn("Remove…", (b) => this.removeTheme(name, b)))));
-  },
-
-  btn(label, onclick, cls = "btn") {
-    const b = el("button", { class: cls }, label);
-    b.onclick = () => onclick(b);
-    return b;
+      btnEl("Update", (b) => this.installTheme(name, b, true)),
+      btnEl("Remove…", (b) => this.removeTheme(name, b)))));
   },
 
   themeCard(t) {
     const c = t.colors;
-    // 12a: drawn from the theme's colours, so nothing is downloaded to show it.
+    // Drawn from the theme's colours, so nothing is downloaded to show it.
     const sw = el("div", { class: "sw" }, tinyDesktop(t));
     const card = el("div", { class: "gt", title: `${t.title} by ${t.author}\n${t.url}` }, sw);
     const acts = el("div", { class: "acts" });
     if (t.installed) {
       acts.append(
-        this.btn("Use", async () => { try { report(await invoke("apply", { name: t.name })); toast(`Now ${t.name}`); } catch (e) { toast(String(e), true); } }, "btn primary"),
-        this.btn("Update", (b) => this.installTheme(t.name, b, true, card)));
-      const x = this.btn("×", (b) => this.removeTheme(t.name, b), "btn icon");
+        btnEl("Use", async () => { await attempt(async () => { report(await invoke("apply", { name: t.name })); toast(`Now ${t.name}`); }); }, "btn primary"),
+        btnEl("Update", (b) => this.installTheme(t.name, b, true, card)));
+      const x = btnEl("", (b) => this.removeTheme(t.name, b), "icon-btn sm remove");
+      x.append(el("span", { class: "ic", "data-icon": "trash-2", "data-size": "14" }));
       x.title = "Remove this theme (click twice)";
+      x.setAttribute("aria-label", `Remove ${t.title || t.name}`);
       acts.append(x);
     } else {
-      acts.append(this.btn("Install", (b) => this.installTheme(t.name, b, false, card), "btn primary"));
+      acts.append(btnEl("Install", (b) => this.installTheme(t.name, b, false, card), "btn primary"));
     }
     if (!t.installed) acts.append(el("span", { class: "badge" }, t.mode === "light" ? "light" : t.mood));
     card.append(el("div", { class: "meta" }, el("div", { class: "ttl" }, t.title || t.name), el("div", { class: "by" }, `by ${t.author}`), contrastBadge(t, true), acts));
@@ -96,7 +112,7 @@ Object.assign(settings, {
 
   async removeTheme(name, btn) {
     if (!armed(btn, "Click again")) return toast(`Click again to delete ${name} and its wallpapers`);
-    try { const r = await invoke("remove_theme", { name }); toast(r.message, r.warning); } catch (e) { toast(String(e), true); }
+    await attempt(async () => { const r = await invoke("remove_theme", { name }); toast(r.message, r.warning); });
     this.catalog = null;
     await load();
     this.renderThemes();

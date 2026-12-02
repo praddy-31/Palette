@@ -3,6 +3,8 @@
 
 mod common;
 
+use std::fs;
+
 use common::Home;
 
 #[test]
@@ -55,7 +57,7 @@ fn check_fix_applies_every_suggestion() {
     );
 }
 
-/// 17d: labels. Downloaded = installed, made here = yours, colour edits add edited; bundled
+/// Labels. Downloaded = installed, made here = yours, colour edits add edited; bundled
 /// themes have none until edited.
 #[test]
 fn themes_are_labelled_installed_yours_or_edited() {
@@ -79,4 +81,28 @@ fn themes_are_labelled_installed_yours_or_edited() {
     assert!(line("fetched").contains(" installed "), "{list}");
     assert!(line("tokyo-night").contains("bundled,edited"), "{list}");
     assert!(line("nord").contains("bundled "), "{list}");
+}
+
+#[test]
+fn a_mistyped_edits_file_is_kept_and_doctor_names_it() {
+    let home = Home::new();
+    home.ok(&["set", "tokyo-night"]);
+    let dir = home.palette_dir().join("themes/tokyo-night");
+    fs::create_dir_all(&dir).unwrap();
+    let text = "background = \"#101010\"\nforeground = oops\n";
+    fs::write(dir.join("edits.toml"), text).unwrap();
+
+    let out = home.run(&["colours", "--set", "accent=#7aa2f7"]);
+    assert!(!out.status.success(), "the edit should be refused");
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        err.contains("edits.toml") && err.contains("line 2"),
+        "{err}"
+    );
+    assert_eq!(fs::read_to_string(dir.join("edits.toml")).unwrap(), text);
+
+    // Switching still works: a broken file is skipped when a theme loads.
+    home.ok(&["set", "tokyo-night"]);
+    let doctor = String::from_utf8_lossy(&home.run(&["doctor"]).stdout).into_owned();
+    assert!(doctor.contains("edits.toml"), "{doctor}");
 }

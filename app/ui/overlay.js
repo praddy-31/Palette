@@ -150,7 +150,7 @@ const overlay = {
         break;
       case "Backspace": this.filter = this.filter.slice(0, -1); this.index = 0; this.render(); break;
       default:
-        // Letters, and spaces between words ("warm dark": 12c).
+        // Letters, and spaces between words ("warm dark").
         if ((/^[a-z0-9-]$/i.test(e.key) || (e.key === " " && this.filter && !this.filter.endsWith(" "))) && !e.metaKey && !e.ctrlKey) {
           this.filter += e.key.toLowerCase();
           this.index = 0;

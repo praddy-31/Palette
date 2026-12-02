@@ -1,4 +1,4 @@
-//! A theme switch without `sketchybar --reload` (ROADMAP 15a).
+//! A theme switch without `sketchybar --reload`.
 //!
 //! `--reload` empties the bar and runs `sketchybarrc` again: every item is removed and
 //! added back and every script restarts, so for about a second the pills are blank. For a

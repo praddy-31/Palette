@@ -77,8 +77,6 @@ struct Spec {
     what: &'static str,
     install: &'static [&'static str],
     remove: &'static [&'static str],
-    /// Run after installing, to start it.
-    start: Option<&'static str>,
     /// Program name searched on `PATH` / Homebrew's folders.
     program: &'static str,
     /// App bundle, for tools installed as a cask.
@@ -101,7 +99,6 @@ const SPECS: &[Spec] = &[
             "brew services start sketchybar",
         ],
         remove: &["brew services stop sketchybar", "brew uninstall sketchybar"],
-        start: Some("brew services start sketchybar"),
         program: "sketchybar",
         bundle: None,
         starter: SKETCHYBAR_FILES,
@@ -118,7 +115,6 @@ const SPECS: &[Spec] = &[
             "brew services start borders",
         ],
         remove: &["brew services stop borders", "brew uninstall borders"],
-        start: Some("brew services start borders"),
         program: "borders",
         bundle: None,
         starter: BORDERS_FILES,
@@ -132,7 +128,6 @@ const SPECS: &[Spec] = &[
         what: "Tiling windows, with Option-key shortcuts",
         install: &["brew install --cask nikitabobko/tap/aerospace"],
         remove: &["brew uninstall --cask aerospace"],
-        start: None,
         program: "aerospace",
         bundle: Some("AeroSpace.app"),
         starter: AEROSPACE_FILES,
@@ -146,7 +141,6 @@ const SPECS: &[Spec] = &[
         what: "Recolours wallpapers (an alternative engine in Wallpapers)",
         install: &["brew install gowall"],
         remove: &["brew uninstall gowall"],
-        start: None,
         program: "gowall",
         bundle: None,
         starter: &[],
@@ -244,13 +238,6 @@ pub fn starter_ids() -> Vec<&'static str> {
         .collect()
 }
 
-/// What to run after installing, if the tool needs starting.
-pub fn start_command(id: &str) -> Option<&'static str> {
-    SPECS.iter().find(|s| s.id == id).and_then(|s| s.start)
-}
-
-// ---------------------------------------------------------------- config
-
 /// The folder holding the tool's config (`~/.config/<id>`).
 fn config_path(paths: &Paths, spec: &Spec) -> PathBuf {
     paths.config_home().join(spec.id)
@@ -325,8 +312,6 @@ fn is_unchanged(paths: &Paths, spec: &Spec) -> bool {
     })
 }
 
-// ---------------------------------------------------------------- starters
-
 /// What `add_starter` did.
 #[derive(Debug)]
 pub struct Added {
@@ -367,8 +352,8 @@ pub fn add_starter(paths: &Paths, id: &str) -> Result<Added> {
     let mut files = Vec::new();
     for f in spec.starter {
         let path = paths.config_home().join(f.rel);
-        write_file(&path, f.text, f.executable)?;
-        write_file(&paths.root().join("starters").join(f.rel), f.text, false)?;
+        crate::atomic::write_as(&path, f.text, f.executable)?;
+        crate::atomic::write(&paths.root().join("starters").join(f.rel), f.text)?;
         files.push(path);
     }
     // Wire like `palette init`: one guarded import line, for the switched-on targets.
@@ -426,26 +411,6 @@ pub fn remove_starter(paths: &Paths, id: &str) -> Result<PathBuf> {
         .with_context(|| format!("forgetting the {} starter", spec.name))?;
     Ok(trashed)
 }
-
-/// Write via a temporary file and a rename, so a crash never leaves half a file.
-fn write_file(path: &Path, text: &str, executable: bool) -> Result<()> {
-    let dir = path.parent().context("no folder")?;
-    fs::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))?;
-    let tmp = dir.join(format!(".palette-{}.tmp", std::process::id()));
-    fs::write(&tmp, text).with_context(|| format!("writing {}", path.display()))?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let mode = if executable { 0o755 } else { 0o644 };
-        fs::set_permissions(&tmp, fs::Permissions::from_mode(mode))?;
-    }
-    #[cfg(not(unix))]
-    let _ = executable;
-    fs::rename(&tmp, path).with_context(|| format!("writing {}", path.display()))?;
-    Ok(())
-}
-
-// ---------------------------------------------------------------- app helpers
 
 /// Open Terminal.app (the person pastes the command there).
 pub fn open_terminal() -> Result<()> {

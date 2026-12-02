@@ -106,9 +106,11 @@ mod tests {
     use super::*;
 
     fn on(paths: &Paths) {
-        let mut s = crate::settings::load(paths).unwrap();
-        s.log = true;
-        crate::settings::save(paths, &s).unwrap();
+        crate::settings::update(paths, |s| {
+            s.log = true;
+            Ok(())
+        })
+        .unwrap();
     }
 
     #[test]

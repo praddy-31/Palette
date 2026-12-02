@@ -13,6 +13,7 @@ use crate::wiring::{Setting, Wiring};
 
 pub const TARGET: Target = Target {
     name: "vscodium",
+    group: super::Group::Editor,
     output: Some(Output {
         file: "vscodium.json",
         template: include_str!("template.json"),
@@ -259,7 +260,7 @@ fn reload(paths: &Paths) -> Outcome {
 
 fn copy_theme(paths: &Paths, ext: &Path) -> Result<(), String> {
     let theme = fs::read(paths.current().join("vscodium.json")).map_err(|e| e.to_string())?;
-    fs::write(ext.join("themes/palette.json"), theme).map_err(|e| e.to_string())
+    crate::atomic::write(&ext.join("themes/palette.json"), theme).map_err(|e| format!("{e:#}"))
 }
 
 fn doctor(paths: &Paths) -> Vec<super::Note> {

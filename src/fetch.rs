@@ -239,8 +239,6 @@ fn decode(s: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
-// ---------------------------------------------------------------- listing
-
 /// A picture in a remote repo: its path from the repo root and size.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RemoteFile {
@@ -470,8 +468,6 @@ pub fn check_caps(files: &[RemoteFile]) -> Result<()> {
     Ok(())
 }
 
-// ---------------------------------------------------------------- downloading
-
 #[derive(Debug, Default)]
 pub struct Downloaded {
     /// The library folder they went to.
@@ -686,8 +682,6 @@ fn with_extension(name: &str, kind: Kind) -> String {
     };
     format!("{base}.{}", ok[0])
 }
-
-// ---------------------------------------------------------------- JSON
 
 /// Just enough JSON for GitHub's tree listing: no serde in the core
 /// for one response format.

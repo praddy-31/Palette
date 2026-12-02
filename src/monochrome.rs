@@ -1,4 +1,4 @@
-//! Monochrome themes (ROADMAP 11f, colour lab idea 13): themes whose twelve terminal colours
+//! Monochrome themes: themes whose twelve terminal colours
 //! are all grey (ash, frost, …) make a diff's red and green, or `ls`'s blue and cyan, look the
 //! same. Two switches in Settings → General, run after the readability fixes when a theme is
 //! used (`theme::load_fixed`), never on a key you edited or a theme left original:

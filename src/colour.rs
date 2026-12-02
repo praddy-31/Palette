@@ -72,7 +72,6 @@ pub fn analyse_colors(c: &crate::theme::Colors) -> Analysis {
         "bright_blue",
         "bright_magenta",
     ];
-    // Distinct, readable candidates (the accent first).
     let mut pool: Vec<Lch> = vec![Lch::from_hex(&accent)];
     for name in names {
         let lch = Lch::from_hex(&readable(c.get(name), bg));
@@ -146,7 +145,6 @@ fn family(pool: &[Lch], mood: Mood, bg: &str) -> [String; 6] {
         }
         arc += 30.0;
     }
-    // Lighter and darker steps of the colours so far, kept readable.
     let bases = chosen.clone();
     let mut step = 0;
     while chosen.len() < 6 && step < 40 {
@@ -218,11 +216,6 @@ pub fn readable(hex: &str, bg: &str) -> String {
     lch.to_hex()
 }
 
-/// How different two colours look (OKLab ΔE): ~0.02 barely visible, 0.1 clearly different.
-pub fn delta_e(a: &str, b: &str) -> f32 {
-    Lch::from_hex(a).distance(&Lch::from_hex(b))
-}
-
 /// `a` moved `t` (0–1) of the way towards `b`, in sRGB.
 pub fn mix(a: &str, b: &str, t: f32) -> String {
     let (x, y) = (channels(a), channels(b));
@@ -238,8 +231,6 @@ fn hue_gap(a: f32, b: f32) -> f32 {
     let d = (a - b).abs() % 360.0;
     d.min(360.0 - d)
 }
-
-// ---------------------------------------------------------------- maths
 
 fn channels(hex: &str) -> [f32; 3] {
     let hex = hex.trim_start_matches('#');

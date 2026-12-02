@@ -244,7 +244,7 @@ fn bar_json(bar: &palette::desktop::bar::Bar) -> Result<serde_json::Value, AppEr
     serde_json::to_value(bar).map_err(err)
 }
 
-/// For the Bar page's App icons (IDEAS 37b): the icon font's glyph names, the apps open now
+/// For the Bar page's App icons: the icon font's glyph names, the apps open now
 /// (AeroSpace's names), the installed apps, and what the map gives each of those (and each
 /// app with your icon). Empty when there's no map / no AeroSpace.
 #[tauri::command]
@@ -285,7 +285,7 @@ pub(crate) async fn bar_icon_choices() -> Result<serde_json::Value, AppError> {
     .map_err(err)?
 }
 
-/// Ready pills, whole layouts and looks for the Bar page's tray (18b, S8).
+/// Ready pills, whole layouts and looks for the Bar page's tray.
 #[tauri::command]
 pub(crate) fn bar_presets() -> serde_json::Value {
     use palette::desktop::bar::presets::{LOOKS, PRESETS};
@@ -319,7 +319,7 @@ pub(crate) fn bar_look(
 }
 
 /// Split (before item `at`), merge (with the next pill) or duplicate pill `pill` in the bar
-/// being edited (S7). Returns the settings and the pill to select.
+/// being edited. Returns the settings and the pill to select.
 #[tauri::command]
 pub(crate) fn bar_pill_action(
     settings: serde_json::Value,
@@ -338,7 +338,7 @@ pub(crate) fn bar_pill_action(
     Ok((bar_json(&bar)?, to))
 }
 
-/// What the running bar shows now, by item (S5), and why an item can't work here (S6).
+/// What the running bar shows now, by item, and why an item can't work here.
 #[tauri::command]
 pub(crate) async fn bar_live(settings: serde_json::Value) -> Result<serde_json::Value, AppError> {
     let bar = bar_of(settings)?;
@@ -353,7 +353,7 @@ pub(crate) async fn bar_live(settings: serde_json::Value) -> Result<serde_json::
     .map_err(err)?
 }
 
-/// The saved bars (18c), the one in use marked.
+/// The saved bars, the one in use marked.
 #[tauri::command]
 pub(crate) fn bar_saved() -> Result<Vec<palette::desktop::bar::saved::Saved>, AppError> {
     Ok(palette::desktop::bar::saved::list(&paths()?))
@@ -433,7 +433,7 @@ pub(crate) fn bar_match_menu_bar(
 
 /// A desktop page's settings as TOML. JSON's `null` (a switch turned off, like "Different top
 /// gap on other displays") has no TOML form: converting it failed with "unsupported None
-/// value", so the whole Apply failed (owner, 2026-11-08). A missing field reads as off.
+/// value", so the whole Apply failed. A missing field reads as off.
 fn to_toml(settings: serde_json::Value) -> Result<toml::Value, AppError> {
     fn drop_nulls(v: serde_json::Value) -> serde_json::Value {
         use serde_json::Value::{Array, Null, Object};

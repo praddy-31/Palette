@@ -1,0 +1,45 @@
+# Palette settings (edit freely; `palette hotkey` and `palette apps` change them)
+hotkey = "alt+shift+t"
+welcomed = true
+# Favourite themes (`palette fav`); what `palette next` steps through: "all" or "favourites"
+favourites = []
+next_cycles = "all"
+# Scroll on the bar's theme pill to switch theme
+bar_scroll = true
+# The app (`palette ui`): windows "ready", "on-demand" or "all-on-demand"; menu bar click opens "menu", "picker" or "quick-switcher"
+windows = "ready"
+menu_click = "picker"
+# Opening Palette again (Finder, Spotlight) while it runs: "picker", "settings" or "quick-switcher"
+reopen = "picker"
+# Windows on demand: close Settings after 10 minutes without focus, even while open
+close_idle_settings = false
+# One line per switch in palette.log, on this Mac only (`palette log`)
+log = false
+# Readability fixes when a theme is used: "off", "minimal" or "strong"; themes left as made (`palette check`)
+readability = "minimal"
+original_colours = []
+# Monochrome themes: terminal greys spaced apart; a faint tint of the theme's hue
+monochrome_greys = true
+monochrome_tint = false
+
+# Apps Palette leaves on their own look (everything else is themed)
+[apps]
+
+# Obsidian: accent ring around the active pane, fade the others (`palette obsidian`)
+[obsidian]
+focus_ring = true
+dim_inactive = true
+
+# Zed window (`palette zed`): glass "off", "blurred" or "clear"; strength 0-100 (how see-through)
+[zed]
+glass = "blurred"
+strength = 50
+
+# Day and night themes (`palette schedule`): sunrise/sunset for a place, or fixed times
+[schedule]
+on = false
+day = ""
+night = ""
+mode = "sun"
+day_at = "07:00"
+night_at = "19:00"

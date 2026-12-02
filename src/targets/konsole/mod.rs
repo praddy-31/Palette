@@ -10,13 +10,15 @@
 use std::fs;
 use std::path::PathBuf;
 
-use super::{BASE, Output, Platforms, Target};
+use super::{BASE, Output, Platforms, Target, keep_previous, kept_previous};
+use crate::atomic;
 use crate::paths::Paths;
 use crate::system::Outcome;
 use crate::wiring::Wiring;
 
 pub const TARGET: Target = Target {
     name: "konsole",
+    group: super::Group::Terminal,
     output: Some(Output {
         file: "konsole.colorscheme",
         template: include_str!("template.colorscheme"),
@@ -60,17 +62,14 @@ pub fn apply(paths: &Paths) -> Result<(), String> {
     let rendered = fs::read_to_string(paths.current().join("konsole.colorscheme"))
         .map_err(|e| format!("reading konsole.colorscheme: {e}"))?;
     let dir = data_dir(paths);
-    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    fs::write(dir.join("Palette.colorscheme"), rendered).map_err(|e| e.to_string())?;
-
     let rc_path = konsolerc(paths);
-    let rc = fs::read_to_string(&rc_path).unwrap_or_default();
+    let rc = read_konsolerc(&rc_path)?;
     let current = ini_get(&rc, GROUP, KEY);
-    if current.as_deref() != Some(PROFILE) {
-        fs::create_dir_all(paths.root()).map_err(|e| e.to_string())?;
-        fs::write(previous_file(paths), current.as_deref().unwrap_or(""))
-            .map_err(|e| e.to_string())?;
+    let wired = current.as_deref() == Some(PROFILE);
+    if !wired {
+        keep_previous(&previous_file(paths), current.as_deref().unwrap_or(""))?;
     }
+    atomic::write(&dir.join("Palette.colorscheme"), rendered).map_err(|e| format!("{e:#}"))?;
 
     let profile_path = dir.join(PROFILE);
     let profile = match fs::read_to_string(&profile_path) {
@@ -83,10 +82,10 @@ pub fn apply(paths: &Paths) -> Result<(), String> {
         }
     };
     let profile = ini_set(&profile, "Appearance", "ColorScheme", "Palette");
-    fs::write(&profile_path, profile).map_err(|e| e.to_string())?;
+    atomic::write(&profile_path, profile).map_err(|e| format!("{e:#}"))?;
 
-    if ini_get(&rc, GROUP, KEY).as_deref() != Some(PROFILE) {
-        fs::write(&rc_path, ini_set(&rc, GROUP, KEY, PROFILE)).map_err(|e| e.to_string())?;
+    if !wired {
+        atomic::write(&rc_path, ini_set(&rc, GROUP, KEY, PROFILE)).map_err(|e| format!("{e:#}"))?;
     }
     Ok(())
 }
@@ -95,18 +94,35 @@ pub fn apply(paths: &Paths) -> Result<(), String> {
 /// Palette's two files stay, in case you edited the profile.
 fn unload(paths: &Paths) -> Outcome {
     let rc_path = konsolerc(paths);
-    let rc = fs::read_to_string(&rc_path).unwrap_or_default();
-    let previous = fs::read_to_string(previous_file(paths)).unwrap_or_default();
-    let previous = previous.trim();
+    let read = read_konsolerc(&rc_path).and_then(|rc| {
+        Ok((
+            rc,
+            kept_previous(&previous_file(paths))?.unwrap_or_default(),
+        ))
+    });
+    let (rc, previous) = match read {
+        Ok(both) => both,
+        Err(e) => return Outcome::Failed(e),
+    };
     let text = if previous.is_empty() {
         ini_remove(&rc, GROUP, KEY)
     } else {
-        ini_set(&rc, GROUP, KEY, previous)
+        ini_set(&rc, GROUP, KEY, &previous)
     };
-    match fs::write(&rc_path, text) {
+    match atomic::write(&rc_path, text) {
         Ok(()) if previous.is_empty() => Outcome::Done("back to Konsole's built-in profile".into()),
         Ok(()) => Outcome::Done(format!("back to {previous}")),
-        Err(e) => Outcome::Failed(e.to_string()),
+        Err(e) => Outcome::Failed(format!("{e:#}")),
+    }
+}
+
+/// `konsolerc` is yours: only "not there yet" means empty, so a file that can't be read is
+/// never written over.
+fn read_konsolerc(path: &std::path::Path) -> Result<String, String> {
+    match fs::read_to_string(path) {
+        Ok(text) => Ok(text),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(String::new()),
+        Err(e) => Err(format!("reading {}: {e}", path.display())),
     }
 }
 
@@ -195,6 +211,52 @@ mod tests {
     use super::*;
 
     const RC: &str = "[Desktop Entry]\nDefaultProfile=Mine.profile\n\n[MainWindow]\nState=x\n";
+
+    fn home_with_scheme() -> (tempfile::TempDir, Paths) {
+        let home = tempfile::tempdir().unwrap();
+        let paths = Paths::fake_home(home.path());
+        fs::create_dir_all(paths.current()).unwrap();
+        fs::write(paths.current().join("konsole.colorscheme"), "[General]\n").unwrap();
+        fs::create_dir_all(paths.config_home()).unwrap();
+        (home, paths)
+    }
+
+    #[test]
+    fn a_konsolerc_that_cannot_be_read_is_left_alone() {
+        let (_h, paths) = home_with_scheme();
+        let bytes = b"[Desktop Entry]\nDefaultProfile=\xff\xfe.profile\n".to_vec();
+        fs::write(konsolerc(&paths), &bytes).unwrap();
+        assert!(apply(&paths).is_err());
+        assert!(matches!(unload(&paths), Outcome::Failed(_)));
+        assert_eq!(fs::read(konsolerc(&paths)).unwrap(), bytes);
+    }
+
+    #[test]
+    fn your_profile_comes_back_byte_for_byte() {
+        let (_h, paths) = home_with_scheme();
+        fs::write(konsolerc(&paths), RC).unwrap();
+        apply(&paths).unwrap();
+        assert_eq!(
+            ini_get(&fs::read_to_string(konsolerc(&paths)).unwrap(), GROUP, KEY).as_deref(),
+            Some(PROFILE)
+        );
+        assert!(matches!(unload(&paths), Outcome::Done(_)));
+        assert_eq!(fs::read_to_string(konsolerc(&paths)).unwrap(), RC);
+    }
+
+    #[test]
+    fn a_previous_profile_kept_by_an_earlier_version_is_honoured() {
+        let (_h, paths) = home_with_scheme();
+        fs::write(
+            konsolerc(&paths),
+            "[Desktop Entry]\nDefaultProfile=Palette.profile\n",
+        )
+        .unwrap();
+        fs::write(paths.root().join("konsole-previous-profile"), "Old.profile").unwrap();
+        assert!(matches!(unload(&paths), Outcome::Done(_)));
+        let rc = fs::read_to_string(konsolerc(&paths)).unwrap();
+        assert_eq!(ini_get(&rc, GROUP, KEY).as_deref(), Some("Old.profile"));
+    }
 
     #[test]
     fn reads_and_sets_one_key() {

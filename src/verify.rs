@@ -1,4 +1,4 @@
-//! `palette verify [<app>]` (ROADMAP 29): after a switch, read back what each app actually
+//! `palette verify [<app>]`: after a switch, read back what each app actually
 //! took, not what Palette wrote. Read-only, like `doctor`, but where doctor asks "is it
 //! wired?", verify asks "is it showing the current theme?": SketchyBar's live colours,
 //! Rex's theme slot and appearance, the files Zed, VSCodium, the Herdr app and Orca load,

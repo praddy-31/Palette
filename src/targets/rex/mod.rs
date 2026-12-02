@@ -2,7 +2,7 @@
 //! keys only; themes live in the app's preferences. The app's own action
 //! `client.theme.import path=…` reads a Ghostty theme file, adds it as a custom theme
 //! named after the file and selects it; importing the same file again replaces that
-//! theme (checked 2026-11-15). So each switch copies Palette's colours to
+//! theme. So each switch copies Palette's colours to
 //! `~/.config/palette/rex/palette` and imports it: Rex shows "palette".
 //!
 //! Rex files the theme under light or dark by its background, so Palette's light/dark
@@ -11,7 +11,7 @@
 //! `client.theme.change` when Rex is switched off in Palette.
 //!
 //! Rex has its own light/dark setting (`Workspace.appearance`) and doesn't follow macOS
-//! (owner, 2026-11-16: a light theme never showed). After the import, if that setting is
+//! (a light theme never showed). After the import, if that setting is
 //! light or dark and not the theme's mode, `client.appearance.switch_mode` sets it; any
 //! other value is left alone. Your setting is remembered and given back too.
 //!
@@ -27,6 +27,7 @@ use crate::wiring::Wiring;
 
 pub const TARGET: Target = Target {
     name: "rex",
+    group: super::Group::Terminal,
     output: Some(Output {
         file: "rex.conf",
         template: include_str!("template.conf"),
@@ -142,8 +143,7 @@ fn remember_yours(paths: &Paths) -> Result<(), String> {
     let read = |key: &str| system::run("defaults", &["read", DOMAIN, key]).ok();
     let (dark, light, look) = (read(SLOTS[0]), read(SLOTS[1]), read(APPEARANCE));
     let text = previous_text(dark.as_deref(), light.as_deref(), look.as_deref());
-    fs::create_dir_all(paths.root()).map_err(|e| e.to_string())?;
-    fs::write(file, text).map_err(|e| e.to_string())
+    crate::atomic::write(&file, text).map_err(|e| format!("{e:#}"))
 }
 
 /// Copy the rendered colours where Rex imports them from (temp file + rename).
@@ -151,11 +151,7 @@ fn place(paths: &Paths) -> Result<PathBuf, String> {
     let colours = fs::read(paths.current().join("rex.conf"))
         .map_err(|e| format!("set a theme first ({e})"))?;
     let file = theme_file(paths);
-    let dir = file.parent().ok_or("no folder")?;
-    fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-    let temp = dir.join(".palette.partial");
-    fs::write(&temp, colours).map_err(|e| e.to_string())?;
-    fs::rename(&temp, &file).map_err(|e| e.to_string())?;
+    crate::atomic::write(&file, colours).map_err(|e| format!("{e:#}"))?;
     Ok(file)
 }
 
@@ -323,7 +319,7 @@ mod tests {
         assert_eq!(previous_ids(&text), ["abyssal-trench", "merino-light"]);
         assert_eq!(previous_appearance(&text).as_deref(), Some("dark"));
         assert_eq!(previous_text(None, Some(""), None), "");
-        // Files from before 2026-11-16 have no appearance line.
+        // Files from an older Palette have no appearance line.
         assert_eq!(previous_appearance("dark=a\nlight=b\n"), None);
     }
 

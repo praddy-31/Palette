@@ -1,4 +1,4 @@
-//! Phase 14a: change one thing, reload one thing. A setting renders the active theme again in
+//! Change one thing, reload one thing. A setting renders the active theme again in
 //! place (only the app it is for), never uses up an Undo step, and Undo brings the earlier
 //! theme back with today's settings.
 
@@ -66,7 +66,7 @@ fn a_glass_change_touches_only_that_apps_file_and_no_undo_step() {
     );
     assert_eq!(generations(&home), 2, "a setting is not an Undo step");
 
-    // Undo: the earlier theme, with today's glass (owner, 2026-11-08), not nord's old file.
+    // Undo: the earlier theme, with today's glass, not nord's old file.
     let now = opacity(&home.current_file("ghostty.conf"));
     assert!(home.ok(&["undo"]).contains("nord"));
     assert_eq!(home.ok(&["current"]).trim(), "nord");
@@ -133,7 +133,7 @@ fn only_apps_whose_file_changed_reload() {
 #[test]
 fn every_glass_app_is_a_target_so_its_file_can_be_rendered_alone() {
     let names: Vec<&str> = palette::targets::all().map(|t| t.name).collect();
-    // Palette's own windows (15b) have no file: the app reads the setting when it opens them.
+    // Palette's own windows have no file: the app reads the setting when it opens them.
     for app in palette::settings::GLASS_APPS
         .iter()
         .filter(|a| **a != "palette")
@@ -142,7 +142,7 @@ fn every_glass_app_is_a_target_so_its_file_can_be_rendered_alone() {
     }
 }
 
-/// Palette's own glass (15b): solid until chosen, no "own" (it has no config to leave it to),
+/// Palette's own glass: solid until chosen, no "own" (it has no config to leave it to),
 /// saved without touching any app's file or Undo, and solid again in Performance mode.
 #[test]
 fn palettes_own_glass() {
@@ -164,7 +164,7 @@ fn palettes_own_glass() {
     assert_eq!(load().glass_saved("palette").kind, TermGlass::Blurred);
 }
 
-/// Settings redraws on focus only when this fingerprint changed (14b): the same when nothing
+/// Settings redraws on focus only when this fingerprint changed: the same when nothing
 /// happened, different after a setting, a colour edit, a switch or a new library picture.
 #[test]
 fn the_stamp_changes_only_when_palettes_files_do() {

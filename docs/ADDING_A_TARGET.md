@@ -16,6 +16,7 @@ A target (struct `Target` in `src/targets/mod.rs`) says:
 | Field | Meaning |
 | --- | --- |
 | `name` | Short name, used by `palette apps on/off <name>` and in Settings |
+| `group` | Where Settings lists it: `Desktop`, `Terminal`, `Editor`, `Cli` or `App` (`..BASE` says `Cli`, so set it) |
 | `output` | The file it writes into `~/.config/palette/current/`: `file`, `template`, `overridable`, optional `finish` |
 | `wiring` | How `palette init` points the app at that file (see below) |
 | `installed` | Is the app on this Mac? Used for reports only, never to decide what to write |
@@ -100,7 +101,7 @@ The code is in `src/wiring.rs`. There are three kinds.
 config. Build it with `Import::new(configs, line, insert)`:
 
 - `configs(paths)` returns the config files to wire. Use `wiring::first_config(&[..])` to
-  pick the first that exists. Always build paths from `paths.home()` or
+  pick the first that exists, or `targets::existing(path)` for one fixed file. Always build paths from `paths.home()` or
   `paths.config_home()`, never from a hard-coded `~`, so fake homes work.
 - `line(paths, generated)` returns the text of the import line, for example Ghostty's
   `config-file = ?/path/ghostty.conf`. Make it harmless if Palette is gone (a `?` or
@@ -177,6 +178,6 @@ PALETTE_HOME=./tmp/home cargo run -- doctor
 - [ ] A row in `docs/THEME_SPEC.md`: the output file in the generated-files list, and in the
       allowed or not-allowed override list
 - [ ] A note in the pull request on any choice worth explaining (and a justification for any new dependency)
-- [ ] The app's name and group in the Settings list in `app/ui/settings.js` (`LABELS` and `GROUPS`)
-- [ ] `docs/ARCHITECTURE.md` updated, and the README's list of what Palette themes
+- [ ] The app's display name and description in the Settings list (`LABELS` in `app/ui/settings.js`); its heading comes from the target's `group`
+- [ ] `docs/ARCHITECTURE.md` updated, and the list of what Palette themes in `docs/GUIDE.md` (What it themes)
 - [ ] `cargo fmt`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test`

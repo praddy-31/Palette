@@ -42,7 +42,7 @@ pub struct Gaps {
     pub outer_top_other: Option<i64>,
     /// With `outer_top_other`: "Match the MacBook screen" — the bar Palette manages (its reach)
     /// plus Top, so windows start as far below the bar on every display as on the MacBook,
-    /// whose Top counts from below the menu bar strip the bar sits in (owner, 2026-11-08: Top 4
+    /// whose Top counts from below the menu bar strip the bar sits in (Top 4
     /// → 36 with a 32 pt bar). Worked out each time the file is written, so a new bar size or
     /// Top never leaves a stale number. Off: `outer_top_other` as typed. (Saved name kept.)
     pub follow_bar: bool,
@@ -308,6 +308,31 @@ impl Default for Windows {
 }
 
 impl Windows {
+    /// Run `commands` (several: separated by `;`) with `key` in `mode`, instead of what it ran.
+    pub fn bind(&mut self, mode: &str, key: &str, commands: &str) {
+        let list = self.shortcuts.get_or_insert_with(Vec::new);
+        list.retain(|s| !(s.mode == mode && s.key == key));
+        list.push(Shortcut {
+            mode: mode.into(),
+            key: key.into(),
+            run: commands
+                .split(';')
+                .map(|c| c.trim().to_string())
+                .filter(|c| !c.is_empty())
+                .collect(),
+        });
+    }
+
+    pub fn unbind(&mut self, mode: &str, key: &str) -> Result<()> {
+        let list = self.shortcuts.get_or_insert_with(Vec::new);
+        let before = list.len();
+        list.retain(|s| !(s.mode == mode && s.key == key));
+        if list.len() == before {
+            bail!("{key} isn't a shortcut in {mode} mode");
+        }
+        Ok(())
+    }
+
     pub fn validate(&self) -> Result<()> {
         if !["tiles", "accordion"].contains(&self.layout.as_str()) {
             bail!("layout is tiles or accordion, not `{}`", self.layout);
@@ -1186,7 +1211,7 @@ mod tests {
             (back.gaps.outer_top, back.gaps.outer_top_other),
             (4, Some(40))
         );
-        // A new MacBook gap with the same other-display gap: written again (the owner's 24 → 4
+        // A new MacBook gap with the same other-display gap: written again (24 → 4
         // stayed 24: `same` took any two `{ monitor… }` tables for equal, so nothing was written).
         w.gaps.outer_top = 24;
         let text = &render(&paths, &w).unwrap().0[0].text;

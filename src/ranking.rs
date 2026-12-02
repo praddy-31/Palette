@@ -1,5 +1,4 @@
-//! Ranked roles and the theme's own colours (11e, from the colour lab's ideas 9 and 10;
-//! report: `docs/reports/colour-lab/README.md`). Part of the readability fixes:
+//! Ranked roles and the theme's own colours. Part of the readability fixes:
 //! [`crate::normalise::apply`] runs [`rank`] first, then the fixes through [`reuse`].
 //!
 //! - [`rank`]: roles that break the ordering rules (shades darker than the background, comments
@@ -95,8 +94,8 @@ fn pick(pool: &[String], ok: impl Fn(&str) -> bool, score: impl Fn(&str) -> f32)
         .cloned()
 }
 
-/// Ranked roles (idea 9, 11e): re-choose the roles that break the rules, from the theme's
-/// own colours. Every theme (owner, 2026-11-07); keys you edited (`keep`) are never touched.
+/// Ranked roles: re-choose the roles that break the rules, from the theme's
+/// own colours. Every theme; keys you edited (`keep`) are never touched.
 ///
 /// - `Roles::Guessed` (the importer mapped the terminal colours to roles): every rule,
 ///   including how a role should look (comments about 2.3:1 and greyish, line numbers
@@ -125,7 +124,7 @@ pub fn rank(c: &mut Colors, keep: &BTreeSet<String>, roles: Roles) -> Vec<Change
     let fg_c = cr(&fg, &bg);
 
     // Shades: darker than the background in both modes; on a light theme only a small step
-    // (as the fixes, 11d: black is a fine darkest surface on a dark theme). The wrong way
+    // (as the fixes: black is a fine darkest surface on a dark theme). The wrong way
     // round, they're swapped first, so the theme keeps its own two colours.
     let step = |h: &str, r: &str| dark_theme || l(r) - l(h) <= normalise::SHADE_STEP;
     let (d0, dd0) = (
@@ -303,7 +302,7 @@ pub fn rank(c: &mut Colors, keep: &BTreeSet<String>, roles: Roles) -> Vec<Change
     steps.list
 }
 
-/// The owner's ordering rules (and the spec's); one line per rule broken.
+/// The ordering rules (and the spec's); one line per rule broken.
 pub fn order_problems(c: &Colors) -> Vec<String> {
     let bg = c.get("background");
     let dark_theme = l(bg) < 0.5;
@@ -434,7 +433,7 @@ mod tests {
 
     #[test]
     fn a_guessed_theme_gets_quiet_comments() {
-        // aetheria (lab figure): the importer guessed loud pink comments.
+        // aetheria: the importer guessed loud pink comments.
         let mut c = catalogue("aetheria");
         let before = c.get("muted").to_string();
         rank(&mut c, &BTreeSet::new(), Roles::Guessed);

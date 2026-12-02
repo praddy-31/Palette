@@ -5,6 +5,7 @@ use crate::wiring::Wiring;
 
 pub const TARGET: Target = Target {
     name: "fzf",
+    group: super::Group::Cli,
     output: Some(Output {
         file: "fzf.opts",
         template: include_str!("template.opts"),

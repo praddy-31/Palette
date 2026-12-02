@@ -1,0 +1,4 @@
+Now drawing from 'Battery Power'
+ -InternalBattery-0 (id=1)	63%; discharging; 5:05 remaining present: true
+ -Example Pad (id=108)	80%; discharging present: true
+ -Example Pad (id=109)	30%; discharging present: true

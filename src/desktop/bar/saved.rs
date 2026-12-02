@@ -1,4 +1,4 @@
-//! Saved bars (ROADMAP 18c): the whole bar (items and look) under a name, in
+//! Saved bars: the whole bar (items and look) under a name, in
 //! `~/.config/palette/desktop/bars/<name>.toml`, so `palette export` carries them with the rest
 //! of Palette's folder. One is "in use" (`bars/.in-use` holds its name): every change to the
 //! bar (Apply, a CLI `set`, Go back to…) is written into it too, so switching to another bar
@@ -13,7 +13,7 @@ use anyhow::{Context, Result, bail};
 use serde::Serialize;
 
 use super::Bar;
-use crate::desktop::{self, Applied, Tool, write_atomic};
+use crate::desktop::{self, Applied, Tool};
 use crate::paths::Paths;
 
 const IN_USE: &str = ".in-use";
@@ -73,7 +73,7 @@ pub fn in_use(paths: &Paths) -> Option<String> {
 fn mark(paths: &Paths, name: Option<&str>) -> Result<()> {
     let at = dir(paths).join(IN_USE);
     match name {
-        Some(n) => write_atomic(&at, &format!("{n}\n"), false),
+        Some(n) => crate::atomic::write(&at, format!("{n}\n")),
         None => {
             let _ = fs::remove_file(at);
             Ok(())
@@ -105,7 +105,7 @@ pub fn list(paths: &Paths) -> Vec<Saved> {
 
 /// Save the bar under `name` (a new name) and make it the one in use. `edited`: the Bar page's
 /// unapplied changes, applied as part of saving, so they go into the new bar only and never into
-/// the bar that was in use (owner, 2026-11-11: both bars ended up with the same look).
+/// the bar that was in use.
 pub fn save_as(paths: &Paths, name: &str, edited: Option<Bar>) -> Result<String> {
     let name = check_name(name)?;
     if find(paths, &name).is_some() {
@@ -118,7 +118,7 @@ pub fn save_as(paths: &Paths, name: &str, edited: Option<Bar>) -> Result<String>
     };
     bar.validate()?;
     let before = in_use(paths);
-    write_atomic(&file(paths, &name), &toml::to_string(&bar)?, false)?;
+    crate::atomic::write(&file(paths, &name), &toml::to_string(&bar)?)?;
     mark(paths, Some(&name))?;
     // Marked first: applying writes into the new bar (`follow`), not the one before.
     if apply && let Err(e) = desktop::set(paths, Tool::Bar, toml::Value::try_from(&bar)?) {
@@ -148,15 +148,6 @@ pub fn use_bar(paths: &Paths, name: &str) -> Result<Applied> {
             Err(e)
         }
     }
-}
-
-/// `use_bar`, unless it's already the bar in use (the schedule's day and night bars).
-pub fn use_if_needed(paths: &Paths, name: &str) -> Result<Option<Applied>> {
-    let name = existing(paths, name)?;
-    if in_use(paths).as_deref() == Some(name.as_str()) {
-        return Ok(None);
-    }
-    use_bar(paths, &name).map(Some)
 }
 
 pub fn rename(paths: &Paths, old: &str, new: &str) -> Result<String> {
@@ -191,24 +182,20 @@ pub fn delete(paths: &Paths, name: &str) -> Result<String> {
 
 /// The schedule names saved bars for day and night: keep it pointing at the same bar.
 fn rename_in_schedule(paths: &Paths, old: &str, new: Option<&str>) -> Result<()> {
-    let mut all = crate::settings::load(paths)?;
-    let mut changed = false;
-    for slot in [&mut all.schedule.day_bar, &mut all.schedule.night_bar] {
-        if slot.as_str() == old {
-            *slot = new.unwrap_or_default().to_string();
-            changed = true;
+    crate::settings::update(paths, |all| {
+        for slot in [&mut all.schedule.day_bar, &mut all.schedule.night_bar] {
+            if slot.as_str() == old {
+                *slot = new.unwrap_or_default().to_string();
+            }
         }
-    }
-    if changed {
-        crate::settings::save(paths, &all)?;
-    }
-    Ok(())
+        Ok(())
+    })
 }
 
 /// Called whenever the bar's settings are written: the saved bar in use gets them too.
 pub(crate) fn follow(paths: &Paths, text: &str) -> Result<()> {
     if let Some(name) = in_use(paths) {
-        write_atomic(&file(paths, &name), text, false)?;
+        crate::atomic::write(&file(paths, &name), text)?;
     }
     Ok(())
 }

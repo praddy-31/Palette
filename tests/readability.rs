@@ -1,4 +1,4 @@
-//! Readability fixes (Phase 11a): a theme's colours are fixed when it's used, never in its
+//! Readability fixes and the contrast report (`palette check`): a theme's colours are fixed when it's used, never in its
 //! file. ash as Omarchy ships it has a selection the shade of its background, so Ghostty
 //! showed no selection at all.
 
@@ -109,4 +109,23 @@ fn monochrome_greys_by_default_and_the_tint_on_request() {
     assert!(file.contains("monochrome_tint = true"), "{file}");
     home.ok(&["check", "--tint", "off", "--greys", "off"]);
     assert_eq!(ghostty_ansi(&home, 2), ghostty_ansi(&home, 6));
+}
+
+#[test]
+fn contrast_report() {
+    let home = Home::new();
+    assert!(home.fails(&["check"]).contains("no theme is active"));
+    let ok = home.ok(&["check", "tokyo-night"]);
+    assert!(ok.contains("all") && ok.contains("readable"), "{ok}");
+    home.ok(&["set", "white"]);
+    // Palette fixes white's faint line numbers when it's used, and says so.
+    let fixed = home.ok(&["check"]);
+    assert!(fixed.contains("dark_foreground #c0c0c0 → #"), "{fixed}");
+    // Without the fixes: the theme's own colours, with a suggestion.
+    let out = home.run(&["check", "--level", "off"]);
+    assert!(!out.status.success());
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert!(text.contains("dark_foreground"), "{text}");
+    assert!(text.contains("try dark_foreground = \"#"), "{text}");
+    assert!(String::from_utf8_lossy(&out.stderr).contains("1 low-contrast pair"));
 }

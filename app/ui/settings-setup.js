@@ -7,7 +7,7 @@ Object.assign(settings, {
     const btn = remove ? $("#remove-all") : $("#setup");
     if (remove && !armed(btn, "Click again to remove")) return;
     btn.disabled = true;
-    try {
+    await attempt(async () => {
       const r = await invoke("setup_all", { remove });
       const changed = r.lines.length;
       const manual = r.lines.filter((l) => l.what.startsWith("needs you"));
@@ -15,7 +15,7 @@ Object.assign(settings, {
       if (r.backup) msg += "; originals backed up";
       if (manual.length) msg += `. ${manual.map((l) => `${l.app}: ${l.what}`).join(" · ")}`;
       toast(msg + (r.problems.length ? ` · ${r.problems.join(" · ")}` : ""), manual.length > 0 || r.problems.length > 0);
-    } catch (e) { toast(String(e), true); }
+    });
     btn.disabled = false;
     await this.renderApps();
     this.check();
@@ -26,18 +26,17 @@ Object.assign(settings, {
     const out = $("#verify-out");
     const btn = $("#verify");
     btn.disabled = true;
-    out.replaceChildren(el("div", { class: "empty" }, "Asking the apps…"));
+    out.replaceChildren(el("div", { class: "busy-line" }, el("span", { class: "spinner" }), "Asking the apps…"));
     try {
       const rows = await invoke("verify");
-      const sign = { ok: "✓", fix: "!", off: "–" };
       out.replaceChildren(...rows.map((r) =>
         el("div", { class: `c${r.status === "off" ? " absent" : ""}` },
-          el("span", { class: `s ${r.status}` }, sign[r.status]),
-          el("span", {}, (LABELS[r.name] || [r.name])[0]),
+          checkMark(r.status),
+          el("span", {}, appLabel(r.name)),
           el("span", { class: "d" }, r.detail))));
-      if (!rows.length) out.replaceChildren(el("div", { class: "empty" }, "No running app to read back"));
+      if (!rows.length) out.replaceChildren(emptyState("No running app to read back", "Verify asks apps that are open now (the bar, Rex, Zed, VSCodium, Herdr, Orca). Open one and try again."));
     } catch (e) {
-      out.replaceChildren(el("div", { class: "empty" }, String(e)));
+      out.replaceChildren(errorCallout(e, () => this.verify()));
     }
     btn.disabled = false;
   },
@@ -46,10 +45,9 @@ Object.assign(settings, {
   // stay in place but muted, so the two lists always match.
   async check() {
     const out = $("#check-out");
-    out.replaceChildren(el("div", { class: "empty" }, "Checking…"));
+    if (!out.childElementCount) out.replaceChildren(el("div", { class: "busy-line" }, el("span", { class: "spinner" }), "Checking…"));
     try {
       const [rows, apps] = await Promise.all([invoke("check"), invoke("apps")]);
-      const sign = { ok: "✓", fix: "!", off: "–" };
       const byName = new Map(rows.map((r) => [r.name, r]));
       // Wallpaper and light/dark aren't apps for the doctor: say whether they are on.
       for (const a of apps) {
@@ -57,24 +55,19 @@ Object.assign(settings, {
           byName.set(a.name, { name: a.name, status: a.on ? "ok" : "off", detail: a.on ? "on" : "off", notes: [] });
         }
       }
-      const known = new Set(GROUPS.flatMap(([, names]) => names));
-      const own = rows.filter((r) => ["theme", "command", "backups"].includes(r.name));
-      const other = rows.filter((r) => !known.has(r.name) && !own.includes(r));
-      const groups = [["Palette", own.map((r) => r.name)], ...GROUPS, ["Other", other.map((r) => r.name)]];
+      const own = ["theme", "command", "backups"];
+      const groups = SettingsLogic.groupApps([...byName.values()], [["Palette", own], ...GROUPS]);
       const line = (r) => [
         el("div", { class: `c${r.status === "off" ? " absent" : ""}` },
-          el("span", { class: `s ${r.status}` }, sign[r.status]),
-          el("span", {}, (LABELS[r.name] || [r.name])[0]),
+          checkMark(r.status),
+          el("span", {}, appLabel(r.name)),
           el("span", { class: "d" }, r.detail)),
         ...r.notes.map(([kind, text]) => el("div", { class: "c" }, el("span"), el("span"),
           el("span", { class: `n${kind === "fix" ? " fix" : kind === "info" ? " info" : ""}` }, kind === "fix" ? `! ${text}` : text))),
       ];
-      out.replaceChildren(...groups.flatMap(([title, names]) => {
-        const items = names.map((n) => byName.get(n)).filter(Boolean);
-        return items.length ? [el("h3", {}, title), ...items.flatMap(line)] : [];
-      }));
+      out.replaceChildren(...groups.flatMap(([title, items]) => [el("h3", {}, title), ...items.flatMap(line)]));
     } catch (e) {
-      out.replaceChildren(el("div", { class: "empty" }, String(e)));
+      out.replaceChildren(errorCallout(e, () => this.check()));
     }
   },
 });
