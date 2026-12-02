@@ -834,7 +834,12 @@ fn time_left_waits_for_the_charge_to_start() {
     // Each plug change looks again twice (LOOK_AGAIN has one wait, then the last look).
     let looks_done = |n: usize| {
         let t = std::time::Instant::now();
-        while fs::read_to_string(&looks).unwrap_or_default().lines().count() < n {
+        while fs::read_to_string(&looks)
+            .unwrap_or_default()
+            .lines()
+            .count()
+            < n
+        {
             assert!(t.elapsed().as_secs() < 10, "{n} looks: {}", said());
             std::thread::sleep(std::time::Duration::from_millis(50));
         }
