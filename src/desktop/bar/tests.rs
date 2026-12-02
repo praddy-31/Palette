@@ -789,6 +789,7 @@ fn time_left_waits_for_the_charge_to_start() {
     let bin = h.path().join("bin");
     fs::create_dir_all(&bin).unwrap();
     let (state, shown) = (h.path().join("state"), h.path().join("shown"));
+    let looks = h.path().join("looks"); // one line per look a plug change starts in the background
     let stub = |name: &str, body: &str| {
         let p = bin.join(name);
         fs::write(&p, format!("#!/bin/bash\n{body}\n")).unwrap();
@@ -797,7 +798,11 @@ fn time_left_waits_for_the_charge_to_start() {
     stub("pmset", &format!("cat '{}'", state.display()));
     stub(
         "sketchybar",
-        &format!("echo \"$*\" >> '{}'", shown.display()),
+        &format!(
+            "echo \"$*\" >> '{}'; [ \"$SENDER\" = again ] && echo >> '{}'; exit 0",
+            shown.display(),
+            looks.display()
+        ),
     );
     let script = h.path().join("widgets.sh");
     let text = SCRIPTS.iter().find(|(n, _)| *n == "widgets.sh").unwrap().1;
@@ -826,6 +831,14 @@ fn time_left_waits_for_the_charge_to_start() {
             std::thread::sleep(std::time::Duration::from_millis(50));
         }
     };
+    // Each plug change looks again twice (LOOK_AGAIN has one wait, then the last look).
+    let looks_done = |n: usize| {
+        let t = std::time::Instant::now();
+        while fs::read_to_string(&looks).unwrap_or_default().lines().count() < n {
+            assert!(t.elapsed().as_secs() < 10, "{n} looks: {}", said());
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+    };
     battery("AC attached; not charging present: true");
     run("power_source_change");
     assert!(
@@ -836,10 +849,12 @@ fn time_left_waits_for_the_charge_to_start() {
     // Then it charges.
     battery("charging; 0:48 remaining present: true");
     wait_for("label=0.8h");
+    looks_done(2);
     // It never does (a charge limit): hidden by the last look.
     battery("AC attached; not charging present: true");
     run("power_source_change");
     wait_for("drawing=off");
+    looks_done(4);
     // No plug change: hidden at once, as before.
     run("routine");
     assert_eq!(said().trim(), "--set battery_time drawing=off");
