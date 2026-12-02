@@ -13,8 +13,17 @@ fn settings_javascript_tests_pass() {
         return;
     }
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    // Named one by one: Node before 23 takes no folder here.
+    let mut files: Vec<_> = std::fs::read_dir(root.join("tests/ui"))
+        .expect("tests/ui")
+        .map(|e| e.unwrap().path())
+        .filter(|p| p.to_string_lossy().contains(".test."))
+        .collect();
+    files.sort();
+    assert!(!files.is_empty(), "no tests in tests/ui");
     let out = Command::new("node")
-        .args(["--test", "tests/ui/"])
+        .arg("--test")
+        .args(&files)
         .current_dir(root)
         .output()
         .expect("run node --test");
